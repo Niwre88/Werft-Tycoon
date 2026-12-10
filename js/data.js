@@ -106,11 +106,11 @@
     },
 
     gewerke: {
-      stahl:       { name: 'Stahlbau',    icon: '🔩' },
-      maschine:    { name: 'Maschinenbau', icon: '⚙️' },
-      elektro:     { name: 'Elektro',     icon: '⚡' },
-      technik:     { name: 'Technik',     icon: '🛠️' },
-      innenausbau: { name: 'Innenausbau', icon: '🛋️' }
+      stahl:       { name: 'Stahlbau' },
+      maschine:    { name: 'Maschinenbau' },
+      elektro:     { name: 'Elektro' },
+      technik:     { name: 'Technik' },
+      innenausbau: { name: 'Innenausbau' }
     },
 
     // Arbeitspakete: welches Gewerk, welches Material, Anzeigename
@@ -163,12 +163,12 @@
 
     wetter: {
       arten: {
-        sonnig: { name: 'Sonnig',  icon: '☀️', draussen: 1.0,  wolken: 0.1 },
-        wolkig: { name: 'Bewölkt', icon: '⛅', draussen: 1.0,  wolken: 0.5 },
-        regen:  { name: 'Regen',   icon: '🌧️', draussen: 0.85, wolken: 0.85 },
-        sturm:  { name: 'Sturm',   icon: '⛈️', draussen: 0.5,  wolken: 1.0 },
-        nebel:  { name: 'Nebel',   icon: '🌫️', draussen: 0.9,  wolken: 0.6 },
-        schnee: { name: 'Schnee',  icon: '❄️', draussen: 0.7,  wolken: 0.8 }
+        sonnig: { name: 'Sonnig', draussen: 1.0,  wolken: 0.1 },
+        wolkig: { name: 'Bewölkt', draussen: 1.0,  wolken: 0.5 },
+        regen:  { name: 'Regen', draussen: 0.85, wolken: 0.85 },
+        sturm:  { name: 'Sturm', draussen: 0.5,  wolken: 1.0 },
+        nebel:  { name: 'Nebel', draussen: 0.9,  wolken: 0.6 },
+        schnee: { name: 'Schnee', draussen: 0.7,  wolken: 0.8 }
       },
       sommer: { sonnig: 40, wolkig: 30, regen: 20, sturm: 6, nebel: 4 },
       winter: { sonnig: 15, wolkig: 30, regen: 20, sturm: 15, nebel: 8, schnee: 12 },

@@ -16,7 +16,60 @@
   function kw(woche) { var k = L.kalender(woche); return 'KW ' + k.kw + '/' + k.jahr; }
   function prozent(x) { return Math.round(Math.max(0, Math.min(1, x)) * 100); }
 
+  // Eigene Liniensymbole statt Emojis: sehen in jedem Browser gleich aus und passen zur Schrift.
+  // Jedes Symbol ist ein SVG-Pfad auf einem 24×24-Raster. kreis() schreibt einen Kreis als Pfad.
+  function kreis(x, y, r) { return 'M' + (x - r) + ' ' + y + 'a' + r + ' ' + r + ' 0 1 0 ' + 2 * r + ' 0a' + r + ' ' + r + ' 0 1 0 ' + -2 * r + ' 0'; }
+  var WOLKE = 'M7 16h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 16z';
+  var SYMBOLE = {
+    anker: kreis(12, 4.5, 2) + 'M12 6.5V21M8 10h8M4.5 14a7.5 7.5 0 0 0 15 0M3 15.5l1.5-1.5 1.5 1.5M18 15.5l1.5-1.5 1.5 1.5',
+    zahnrad: kreis(12, 12, 3) + kreis(12, 12, 6.5) + 'M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
+    haken: 'M5 12.5l4.5 4.5L19 7',
+    pause: 'M9 6v12M15 6v12',
+    play: 'M8 5l11 7-11 7z',
+    vor: 'M3 6l8 6-8 6zM12 6l8 6-8 6z',
+    vorvor: 'M1.5 7l6.5 5-6.5 5zM8.75 7l6.5 5-6.5 5zM16 7l6.5 5-6.5 5z',
+    uhr: kreis(12, 12, 9) + 'M12 7v5l3.5 2',
+    stopp: 'M8 3h8l5 5v8l-5 5H8l-5-5V8zM8 12h8',
+    warnung: 'M12 3l10 18H2zM12 10v5M12 18v.01',
+    fabrik: 'M3 21V10l6 4v-4l6 4V4h4v17zM2 21h20M7 17h2M12 17h2',
+    kran: 'M7 21V3M3 5h18M7 3L3 5M7 3l9 2M18 5v7M16 12h4v2.5h-4zM4 21h6',
+    ort: 'M12 21s-6-6.2-6-11a6 6 0 0 1 12 0c0 4.8-6 11-6 11z' + kreis(12, 10, 2),
+    saeulen: 'M3 9h18L12 4zM6 9v9M10 9v9M14 9v9M18 9v9M3 20.5h18',
+    auge: 'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z' + kreis(12, 12, 3),
+    pokal: 'M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 14v4M8 21h8M9 18h6',
+    abwaerts: 'M3 6l6 6 4-4 8 8M15 16h6v-6',
+    seite: 'M3 5h18v14H3zM3 15h18M8 15v-5h8v5',
+    wuerfel: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12L4 7.5M12 12v9',
+    buero: 'M5 21V4h14v17M3 21h18M9 8h2M13 8h2M9 12h2M13 12h2M10 21v-4h4v4',
+    besteck: 'M7 3v18M5 3v5a2 2 0 0 0 4 0V3M17 21V3c-2 1-3 3-3 6v4h3',
+    dusche: 'M5 21V7a3 3 0 0 1 6 0v1M7.5 8h7M9 12v1M11 12v2M13 12v1M10 15.5v1M12 15.5v1',
+    kiste: 'M2 20h20M4 20v-6h7v6zM13 20v-6h7v6zM8 14V8h8v6z',
+    schiff: 'M2 14h20l-3 6H5zM6 14V9h9v5M11 9V5h3v4',
+    // Gewerke (Name = Schlüssel in data.js)
+    stahl: 'M5 4h14v3h-5v10h5v3H5v-3h5V7H5z',
+    maschine: kreis(12, 12, 2) + 'M12 10c0-4 1-7.5 3-7.5s1 5-3 7.5M13.7 13c3.5 2 5.6 5.4 4 6.6s-4.4-2.7-4-6.6M10.3 13c-3.5 2-7.6 2.2-8 .4s4.4-3.1 8-.4',
+    elektro: 'M13 2L4 14h7l-1 8 9-12h-7z',
+    technik: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z',
+    innenausbau: 'M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3M2 13a2 2 0 0 1 4 0v2h12v-2a2 2 0 0 1 4 0v5H2zM5 18v2M19 18v2',
+    // Wetter (Name = Schlüssel in data.js)
+    sonnig: kreis(12, 12, 4) + 'M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8',
+    wolkig: 'M5 3.5v1.5M1.5 7H3M2.5 4.5l1 1M8.5 4.5l-1 1M3.6 9.6a3 3 0 1 1 5-3M8 20h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 8 20z',
+    regen: WOLKE + 'M8.5 19l-1 2.5M12.5 19l-1 2.5M16.5 19l-1 2.5',
+    sturm: WOLKE + 'M13 15.5l-3 4h4l-2 3',
+    nebel: 'M3 7h18M5 11h14M3 15h18M7 19h10',
+    schnee: 'M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9.5 3.5L12 5l2.5-1.5M9.5 20.5L12 19l2.5 1.5'
+  };
+  var VOLL = { play: 1, vor: 1, vorvor: 1 };   // gefüllt statt Linie
+  function sym(name) { return '<svg class="sym" aria-hidden="true"><use href="#s-' + name + '"/></svg>'; }
+  function symboleAnlegen() {
+    var inhalt = Object.keys(SYMBOLE).map(function (k) {
+      return '<symbol id="s-' + k + '" viewBox="0 0 24 24"><path d="' + SYMBOLE[k] + '"' + (VOLL[k] ? ' fill="currentColor"' : '') + '/></symbol>';
+    }).join('');
+    document.body.insertAdjacentHTML('afterbegin', '<svg width="0" height="0" style="position:absolute" aria-hidden="true">' + inhalt + '</svg>');
+  }
+
   function init() {
+    symboleAnlegen();
     ['w-geld', 'w-kredit', 'w-ruf', 'w-zeit', 'w-wetter', 'projekte', 'angebote', 'personal', 'log', 'modal', 'modal-box', 'pause-hinweis', 'pause-grund', 'leiste'].forEach(function (id) { el[id] = $(id); });
     // Ein Klick-Verteiler für alle Knöpfe mit data-aktion
     document.body.addEventListener('click', function (ev) {
@@ -135,7 +188,44 @@
     return '<button class="' + (klasse || '') + '" data-aktion="kredit" data-art="' + art + '" title="' + L.euro(D.finanzen.kreditSchritt) + (art === 'auf' ? ' aufnehmen' : ' tilgen') + '"' +
       (geht ? '' : ' disabled') + '>' + text + '</button>';
   }
+  /* ---------- Zahlen laufen sanft zum neuen Wert ------------------------ */
+  // zeigen(wert) schreibt den Zwischenwert; große Sprünge blinken kurz und zeigen den Betrag.
+  var laeufe = {}, kopfWoche = 0;
+  var ruhig = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function zahlLaufen(art, ziel, zeigen, schwelle, sprungText) {
+    var l = laeufe[art];
+    if (!l || ruhig) { laeufe[art] = { wert: ziel, nach: ziel }; zeigen(ziel); return; }
+    l.zeigen = zeigen;
+    if (ziel !== l.nach) {
+      var diff = ziel - l.nach;
+      if (Math.abs(diff) >= schwelle) sprungZeigen(el['w-' + art], diff, sprungText(diff));
+      l.von = l.wert; l.nach = ziel; l.t0 = performance.now();
+      root.cancelAnimationFrame(l.bild);
+      l.bild = root.requestAnimationFrame(function schritt(jetzt) {
+        var a = Math.min(1, (jetzt - l.t0) / 700), weich = 1 - Math.pow(1 - a, 3);
+        l.wert = l.von + (l.nach - l.von) * weich;
+        l.zeigen(l.wert);
+        if (a < 1) l.bild = root.requestAnimationFrame(schritt);
+      });
+      // Falls der Browser keine Bilder malt (Fenster verdeckt): Endwert trotzdem zeigen
+      setTimeout(function () { if (performance.now() - l.t0 >= 700) { l.wert = l.nach; l.zeigen(l.wert); } }, 750);
+    }
+    zeigen(l.wert);
+  }
+  function sprungZeigen(kachel, diff, text) {
+    var art = diff > 0 ? 'plus' : 'minus', r = kachel.getBoundingClientRect(), z = document.createElement('span');
+    kachel.classList.remove('blitz-plus', 'blitz-minus');
+    void kachel.offsetWidth;   // Animation neu starten
+    kachel.classList.add('blitz-' + art);
+    z.className = 'sprung ' + art; z.textContent = text;
+    z.style.left = (r.left + r.width / 2) + 'px'; z.style.top = (r.bottom + 2) + 'px';
+    document.body.appendChild(z);
+    setTimeout(function () { z.remove(); }, 1700);
+  }
+
   function kopf(s) {
+    if (s.woche < kopfWoche) laeufe = {};   // neues Spiel: nicht vom alten Stand aus zählen
+    kopfWoche = s.woche;
     var b = s.bilanz, saldo = b.lohn + b.fix + b.zinsen + b.material + b.einnahmen + b.sonstiges;
     el['w-geld'].innerHTML = '<span class="label" title="So weit darf das Konto kurz ins Minus. Darunter springt die Bank mit Notkredit ein, solange die Kreditlinie reicht.">Kontostand · Dispo ' + L.euro(L.dispoRahmen(s)) + '</span><b class="' + (s.geld < 0 ? 'minus' : '') + '">' +
       L.euro(s.geld) + '</b><small class="' + (saldo < 0 ? 'minus' : 'plus') + '">' + (saldo >= 0 ? '+' : '') + L.euro(saldo) + '/Wo</small>';
@@ -145,9 +235,15 @@
       kreditKnopf(s, 'auf', '+', 'mini') + kreditKnopf(s, 'ab', '−', 'mini') +
       ' <span class="index ' + (idx > 1.05 ? 'teuer' : (idx < 0.95 ? 'billig' : '')) + '" title="Materialpreis-Index. Bezahlt wird bei Lieferung zum Tagespreis, außer beim Festpreis-Lieferanten.">Material ' + Math.round(idx * 100) + ' %</span>';
     el['w-ruf'].innerHTML = '<span class="label">Ruf</span><b>' + Math.round(s.ruf) + '</b> / 100<div class="rufbalken"><i style="width:' + s.ruf + '%"></i></div>';
+    zahlLaufen('geld', s.geld, function (w) { el['w-geld'].querySelector('b').textContent = L.euro(Math.round(w)); }, 200000,
+      function (d) { return (d > 0 ? '+' : '−') + L.euro(Math.abs(d)); });
+    zahlLaufen('ruf', s.ruf, function (w) {
+      el['w-ruf'].querySelector('b').textContent = Math.round(w);
+      el['w-ruf'].querySelector('.rufbalken i').style.width = w + '%';
+    }, 1, function (d) { return (d > 0 ? '+' : '−') + Math.round(Math.abs(d)) + ' Ruf'; });
     el['w-zeit'].innerHTML = '<span class="label">Datum</span><b>' + kw(s.woche) + '</b>';
     var w = D.wetter.arten[s.wetter];
-    el['w-wetter'].innerHTML = '<span class="label">Wetter an der Ems</span><b>' + w.icon + ' ' + w.name + '</b>';
+    el['w-wetter'].innerHTML = '<span class="label">Wetter an der Ems</span><b>' + sym(s.wetter) + ' ' + w.name + '</b>';
   }
 
   /* ---------- Projekte --------------------------------------------------- */
@@ -156,17 +252,17 @@
 
   function paketStatus(s, p, paket) {
     var a = p.arbeit[paket];
-    if (L.fertig(p, paket)) return ['ok', '✓ fertig'];
-    if (paket === 'dock' && p.wartetAufDock) return ['warn', '⏳ wartet auf freies Dock'];
+    if (L.fertig(p, paket)) return ['ok', 'fertig', 'haken'];
+    if (paket === 'dock' && p.wartetAufDock) return ['warn', 'wartet auf freies Dock', 'uhr'];
     var mat = p.material[D.pakete[paket].material];
     var aktivListe = L.aktivePakete(p);
     if (aktivListe.indexOf(paket) < 0) return ['', 'später'];
-    if (p.gestoppt || p.stopp > 0) return ['warn', '🛑 Stillstand'];
-    if (mat && !mat.da) return ['warn', '⏳ Material ' + kw(mat.ankunft)];
-    if (paket === 'technik' && p.arbeit.elektro.ist < p.arbeit.elektro.soll * 0.5) return ['warn', '⏳ wartet auf Elektro'];
+    if (p.gestoppt || p.stopp > 0) return ['warn', 'Stillstand', 'stopp'];
+    if (mat && !mat.da) return ['warn', 'Material ' + kw(mat.ankunft), 'uhr'];
+    if (paket === 'technik' && p.arbeit.elektro.ist < p.arbeit.elektro.soll * 0.5) return ['warn', 'wartet auf Elektro', 'uhr'];
     var g = L.GEWERK_VON[paket];
-    if (s.personal[g].stamm + s.personal[g].leih === 0) return ['warn', '⚠ keine Leute'];
-    if (p.wartetAuf && p.wartetAuf.indexOf(paket) >= 0) return ['warn', '⏳ alle Leute am anderen Schiff'];
+    if (s.personal[g].stamm + s.personal[g].leih === 0) return ['warn', 'keine Leute', 'warnung'];
+    if (p.wartetAuf && p.wartetAuf.indexOf(paket) >= 0) return ['warn', 'alle Leute am anderen Schiff', 'uhr'];
     return ['', 'läuft (' + Math.round(a.soll - a.ist) + ' MW offen)'];
   }
 
@@ -203,12 +299,12 @@
     }).join('');
 
     function zeile(name, ist, soll, st) {
-      return '<span>' + name + '</span><div class="balken"><i style="width:' + prozent(soll ? ist / soll : 1) + '%"></i></div><span class="status ' + st[0] + '" title="' + esc(st[1]) + '">' + st[1] + '</span>';
+      return '<span>' + name + '</span><div class="balken"><i style="width:' + prozent(soll ? ist / soll : 1) + '%"></i></div><span class="status ' + st[0] + '" title="' + esc(st[1]) + '">' + (st[2] ? sym(st[2]) + ' ' : '') + st[1] + '</span>';
     }
     // Rumpf = Paneele + Sektionen + Blöcke + Dockmontage; Status kommt vom gerade laufenden Teil
     var rIst = 0, rSoll = 0, rAktiv = null;
     RUMPF.forEach(function (k) { rIst += p.arbeit[k].ist; rSoll += p.arbeit[k].soll; if (!rAktiv && !L.fertig(p, k)) rAktiv = k; });
-    var rSt = rAktiv ? paketStatus(s, p, rAktiv) : ['ok', '✓ fertig'];
+    var rSt = rAktiv ? paketStatus(s, p, rAktiv) : ['ok', 'fertig', 'haken'];
     if (rAktiv && rSt[1].indexOf('läuft') === 0) rSt = ['', D.pakete[rAktiv].name + ': ' + rSt[1].replace('läuft (', '').replace(')', '')];
     var zeilen = zeile('Rumpf (Stahl)', rIst, rSoll, rSt);
     ['leitungen'].concat(L.AUSRUESTUNG).forEach(function (k) {
@@ -237,7 +333,7 @@
       var P = D.partner[id], x = p.partner && p.partner[id];
       if (x) chips += '<span class="chip ' + (x.da ? 'da' : '') + '">' + esc(P.modul) + ': ' + (x.da ? '✓ da' : kw(x.ankunft)) + '</span>';
       if (x || spaet) return '';
-      return '<button data-aktion="partner" data-id="' + p.id + '" data-partner="' + id + '" title="' + esc(P.text) + '">🏭 ' + esc(P.modul) + ' aus ' + esc(P.name) + ' · ' + L.euro(L.partnerKosten(p, id)) +
+      return '<button data-aktion="partner" data-id="' + p.id + '" data-partner="' + id + '" title="' + esc(P.text) + '">' + sym('fabrik') + ' ' + esc(P.modul) + ' aus ' + esc(P.name) + ' · ' + L.euro(L.partnerKosten(p, id)) +
         ' · −' + Math.round(P.anteil * 100) + ' % ' + esc(D.pakete[P.paket].name) + '</button>';
     }).join('');
 
@@ -276,7 +372,7 @@
     if (a) inhalt = '<div class="daten">' + (a.done ? '✓ Fertig gebaut.' : 'Im Bau, fertig in ' + kw(a.fertig) + '.') + '</div>';
     else inhalt = '<div class="daten">' + esc(A.text) + '</div><div class="daten">Kosten <b>' + L.euro(A.kosten) + '</b> · Bauzeit <b>' + A.wochen + ' Wo.</b>' + (A.ruf ? ' · ab Ruf <b>' + A.ruf + '</b>' : '') + '</div>';
     var knopf = a ? '' : '<button data-aktion="ausbau" data-id="' + id + '"' + (s.ruf >= A.ruf ? '' : ' disabled title="Ruf zu niedrig"') + '>Bauen</button>';
-    return '<div><b>🏗️ ' + esc(A.name) + '</b>' + inhalt + '</div>' + knopf;
+    return '<div><b>' + sym('kran') + ' ' + esc(A.name) + '</b>' + inhalt + '</div>' + knopf;
   }
 
   // Standorte: eigener Auftrag läuft oder kann gestartet werden
@@ -294,7 +390,7 @@
             esc(A.name) + ' · ' + L.euro(A.preis) + ' · ' + A.wochen + ' Wo. · ca. ' + L.euro(gewinn) + ' Gewinn' + (s.ruf >= A.ruf ? '' : ' (ab Ruf ' + A.ruf + ')') + '</button>';
         }).join('');
       }
-      return '<div class="angebot standort"><div><b>📍 ' + esc(O.name) + '</b>' + (O.wetterAnfaellig ? ' <span class="klein">· Montage im Freien, Sturm hält auf</span>' : '') + '<div class="knoepfe">' + inhalt + '</div></div></div>';
+      return '<div class="angebot standort"><div><b>' + sym('ort') + ' ' + esc(O.name) + '</b>' + (O.wetterAnfaellig ? ' <span class="klein">· Montage im Freien, Sturm hält auf</span>' : '') + '<div class="knoepfe">' + inhalt + '</div></div></div>';
     }).join('');
   }
 
@@ -302,10 +398,10 @@
   function kriseBox(s) {
     var k = s.krise, html = '';
     if (!k) return '';
-    if (L.kriseLaeuft(s)) html += '<div class="angebot krise"><div><b>⚠ Krise bis ' + kw(k.ende) + '</b><div class="daten">Keine neuen Anfragen, höhere Stahlpreise. Kunden in früher Bauphase können stornieren.</div></div></div>';
+    if (L.kriseLaeuft(s)) html += '<div class="angebot krise"><div><b>' + sym('warnung') + ' Krise bis ' + kw(k.ende) + '</b><div class="daten">Keine neuen Anfragen, höhere Stahlpreise. Kunden in früher Bauphase können stornieren.</div></div></div>';
     if (k.staat && !k.zurueckgekauft) {
       var R = D.krise.staat;
-      html += '<div class="angebot krise"><div><b>🏛️ Staat hält ' + R.anteil + ' %</b><div class="daten">Auflagen: kein „Unter Druck“, höhere Löhne. ' +
+      html += '<div class="angebot krise"><div><b>' + sym('saeulen') + ' Staat hält ' + R.anteil + ' %</b><div class="daten">Auflagen: kein „Unter Druck“, höhere Löhne. ' +
         (s.zielErreicht ? 'Das Kreuzfahrtschiff ist abgeliefert, nur noch der Rückkauf fehlt zum Sieg!' : 'Für den Sieg musst du die Anteile zurückkaufen.') + '</div></div>' +
         '<button data-aktion="rueckkauf"' + (s.geld >= R.rueckkauf ? '' : ' disabled title="Dafür fehlt das Geld"') + '>Zurückkaufen · ' + L.euro(R.rueckkauf) + '</button></div>';
     }
@@ -343,7 +439,7 @@
       else if (n < b) lage = ['mangel', (b - n) + ' fehlen', b + ' gebraucht'];
       else if (b) lage = ['passt', '✓ passt', b + ' gebraucht'];
       else lage = ['', '–', 'gerade keine Arbeit'];
-      return '<tr><td>' + D.gewerke[g].icon + ' ' + D.gewerke[g].name + '</td><td>' + zaehler(s, g, 'stamm') + '</td><td>' + zaehler(s, g, 'leih') + '</td>' +
+      return '<tr><td>' + sym(g) + ' ' + D.gewerke[g].name + '</td><td>' + zaehler(s, g, 'stamm') + '</td><td>' + zaehler(s, g, 'leih') + '</td>' +
         '<td class="lage ' + lage[0] + '">' + lage[1] + '<small>' + lage[2] + (e ? ' · ' + e + ' arbeiten' : '') + '</small></td></tr>';
     }).join('');
     var b = s.bilanz;
@@ -436,7 +532,7 @@
       '<button class="aktiv" data-aktion="bestellen">Bestellen</button></div>' + EINKLAPPEN;
   }
 
-  var EINKLAPPEN = '<button class="einklappen" data-aktion="einklappen">👁 Fenster einklappen und Zahlen ansehen (Spiel bleibt pausiert)</button>';
+  var EINKLAPPEN = '<button class="einklappen" data-aktion="einklappen">' + sym('auge') + ' Fenster einklappen und Zahlen ansehen (Spiel bleibt pausiert)</button>';
 
   // Leiste unten, solange eine Entscheidung eingeklappt ist
   function leiste(s) {
@@ -444,7 +540,7 @@
     el.leiste.classList.toggle('versteckt', !zeigen);
     if (!zeigen) return;
     var titel = s.entscheidung.typ === 'lieferanten' ? 'Lieferanten wählen' : L.entscheidungAnzeige(s).titel;
-    el.leiste.innerHTML = '<span>⏸ Entscheidung offen: <b>' + esc(titel) + '</b></span><button class="aktiv" data-aktion="aufklappen">Fenster öffnen</button>';
+    el.leiste.innerHTML = '<span>' + sym('pause') + ' Entscheidung offen: <b>' + esc(titel) + '</b></span><button class="aktiv" data-aktion="aufklappen">Fenster öffnen</button>';
   }
 
   function ereignisFenster(s) {
@@ -477,7 +573,7 @@
       var q = b.qualitaet[g];
       return zeile(D.gewerke[g].name, q == null ? '–' : q + ' / min. ' + b.minQualitaet, q != null && q < b.minQualitaet ? 'minus' : '');
     }).join('');
-    return '<h2>⚓ „' + esc(b.name) + '" abgeliefert</h2>' +
+    return '<h2>' + sym('anker') + ' „' + esc(b.name) + '" abgeliefert</h2>' +
       '<p class="klein">' + T.name + ' für ' + esc(b.kunde) + ' · Bauzeit ' + b.bauzeit + ' von ' + b.fristWochen + ' Wochen' +
       (b.verspaetung ? ' · <span class="minus">' + b.verspaetung + ' Wo. zu spät</span>' : ' · pünktlich') + ' · Ruf ' + (b.ruf >= 0 ? '+' : '') + b.ruf + '</p>' +
       '<div class="spalten"><div><h3>Abrechnung</h3><div class="ende-werte">' +
@@ -497,7 +593,7 @@
 
   function endeFenster(s) {
     var gewonnen = s.status === 'gewonnen';
-    return '<h2>' + (gewonnen ? '🏆 Gewonnen!' : '💸 Pleite') + '</h2>' +
+    return '<h2>' + (gewonnen ? sym('pokal') + ' Gewonnen!' : sym('abwaerts') + ' Pleite') + '</h2>' +
       '<p>' + (gewonnen ? 'Das Kreuzfahrtschiff ist abgeliefert. Im Hafen wird von dir gesprochen. Meistens gut.' :
         'Konto überzogen, Kreditlinie ausgeschöpft. Die Bank übernimmt die Schlüssel. Die Hallenkatze darf bleiben.') + '</p>' +
       '<div class="ende-werte"><span>Spieldauer</span><b>' + s.woche + ' Wochen</b><span>Abgelieferte Schiffe</span><b>' + s.stats.abgeliefert + '</b>' +
@@ -524,7 +620,7 @@
       'Arbeitstempo: „Unter Druck" ist schneller, kostet Überstunden und erzeugt Pfusch. „Sorgfältig" ist langsamer, aber sauber.\n\n' +
       'Personal: Jedes Gewerk hat Stammkräfte (günstiger pro Woche, aber teuer zu entlassen) und Leiharbeiter (teurer, jederzeit weg, etwas langsamer und schlampiger). ' +
       'Die Spalte „Lage“ sagt dir, ob Leute fehlen (rot), ob es passt (grün) oder ob welche ohne Arbeit herumstehen (gelb). Wie viele gleichzeitig arbeiten können, hängt vom Bauabschnitt ab: Im Dock gibt es mehr Platz als in der Technik.\n\n' +
-      'Pausen: Bei Entscheidungen hält das Spiel an. Mit „Fenster einklappen“ siehst du dir vorher in Ruhe die Zahlen an. Außerdem hält das Spiel bei Ablieferung, Ausdocken und Geldproblemen automatisch an. Das stellst du unter ⚙ ein, ebenso den Ton.\n\n' +
+      'Pausen: Bei Entscheidungen hält das Spiel an. Mit „Fenster einklappen“ siehst du dir vorher in Ruhe die Zahlen an. Außerdem hält das Spiel bei Ablieferung, Ausdocken und Geldproblemen automatisch an. Das stellst du über das Zahnrad oben rechts ein, ebenso den Ton.\n\n' +
       'Tasten: Leertaste = Pause, 1/2/4 = Tempo.</p>' +
       '<button class="aktiv" data-aktion="hilfe-zu">Verstanden</button>';
   }
@@ -564,7 +660,7 @@
     box.classList.remove('versteckt');
     var kamera = document.getElementById('kamera');
     if (kamera) kamera.classList.toggle('versteckt', !iso);
-    var html = '<button data-aktion="ansicht" title="Ansicht wechseln (Taste V)">' + (iso ? '🖼 Seitenansicht' : '🧊 Schrägansicht') +
+    var html = '<button data-aktion="ansicht" title="Ansicht wechseln (Taste V)"><span>' + (iso ? sym('seite') + ' Seitenansicht' : sym('wuerfel') + ' Schrägansicht') + '</span>' +
       '<small>' + (iso ? 'Halle im Querschnitt' : 'Werft von oben') + '</small></button>';
     if (!iso && s.docks.length > 1) html += s.docks.map(function (d, i) {
       var p = s.projekte.filter(function (x) { return x.phase === 'dock' && x.dock === i; })[0];
@@ -703,7 +799,7 @@
   function personalTabelle(s, gewerke) {
     return '<div class="personal-tabelle"><span></span><span class="klein">Stamm</span><span class="klein">Leih</span>' +
       gewerke.map(function (g) {
-        return '<span>' + D.gewerke[g].icon + ' ' + D.gewerke[g].name + '</span>' + zaehler(s, g, 'stamm') + zaehler(s, g, 'leih');
+        return '<span>' + sym(g) + ' ' + D.gewerke[g].name + '</span>' + zaehler(s, g, 'stamm') + zaehler(s, g, 'leih');
       }).join('') + '</div>';
   }
   function tempoZeile(s, p) { return '<div><div class="klein">Tempo „' + esc(p.name) + '":</div><div class="zeile">' + tempoKnoepfe(s, p) + '</div></div>'; }
@@ -715,44 +811,44 @@
     var leute = L.GEWERKE.reduce(function (a, g) { return a + s.personal[g].stamm + s.personal[g].leih; }, 0);
     switch (teil[0]) {
       case 'verwaltung':
-        return { titel: '🏢 Verwaltung', text: '<div>Konto <b>' + L.euro(s.geld) + '</b> · Baukredit <b>' + L.euro(s.kredit) + '</b> von ' + L.euro(L.kreditLinie(s)) +
+        return { titel: sym('buero') + ' Verwaltung', text: '<div>Konto <b>' + L.euro(s.geld) + '</b> · Baukredit <b>' + L.euro(s.kredit) + '</b> von ' + L.euro(L.kreditLinie(s)) +
           '</div><div class="klein">Ruf ' + Math.round(s.ruf) + ' · Materialpreis ' + Math.round(s.preisIndex * 100) + ' %</div>',
           knoepfe: '<div class="zeile">' + kreditKnopf(s, 'auf', 'Kredit aufnehmen') + kreditKnopf(s, 'ab', 'Kredit tilgen') + '</div>' };
       case 'kantine':
-        return { titel: '🍽️ Kantine', text: '<div>' + leute + ' Leute auf der Werft · Erschöpfung <b>' + Math.round(s.muede || 0) + ' %</b></div>' +
+        return { titel: sym('besteck') + ' Kantine', text: '<div>' + leute + ' Leute auf der Werft · Erschöpfung <b>' + Math.round(s.muede || 0) + ' %</b></div>' +
           '<div class="klein">' + ((s.muede || 0) >= 30 ? 'Die Kaffeemaschine läuft heiß. Weniger „Unter Druck“ hilft.' : 'Heute gibt es Labskaus. Die Stimmung ist gut.') + '</div>' };
       case 'sozial':
-        return { titel: '🚿 Sozialgebäude', text: '<div>Umkleiden für <b>' + L.maxProGewerk(s) + '</b> Leute je Gewerk.</div>',
+        return { titel: sym('dusche') + ' Sozialgebäude', text: '<div>Umkleiden für <b>' + L.maxProGewerk(s) + '</b> Leute je Gewerk.</div>',
           knoepfe: '<div class="angebot ausbau">' + ausbauEintrag(s, 'umkleide') + '</div>' };
       case 'fertigung':
         var f = inPhase(['paneele', 'sektionen', 'bloecke']);
-        return { titel: '🏭 Fertigungshalle', text: (f.map(function (p) { return schiffZeile(s, p); }).join('') || '<div>Gerade nichts in Arbeit.</div>') +
+        return { titel: sym('fabrik') + ' Fertigungshalle', text: (f.map(function (p) { return schiffZeile(s, p); }).join('') || '<div>Gerade nichts in Arbeit.</div>') +
           '<div class="klein">Hier entstehen Paneele, Sektionen und Blöcke.</div>',
           knoepfe: personalTabelle(s, ['stahl', 'elektro']) + f.map(function (p) { return tempoZeile(s, p); }).join('') };
       case 'stahllager':
         var offen = [];
         s.projekte.forEach(function (p) { Object.keys(p.material).forEach(function (m) { if (!p.material[m].da) offen.push(D.material[m].name + ' für „' + esc(p.name) + '": ' + kw(p.material[m].ankunft)); }); });
-        return { titel: '🧱 Stahllager', text: '<div>Materialpreis <b>' + Math.round(s.preisIndex * 100) + ' %</b></div>' +
+        return { titel: sym('stahl') + ' Stahllager', text: '<div>Materialpreis <b>' + Math.round(s.preisIndex * 100) + ' %</b></div>' +
           (offen.length ? '<div class="klein">Unterwegs: ' + offen.join(' · ') + '</div>' : '<div class="klein">Keine Lieferung unterwegs.</div>') };
       case 'blocklager':
-        return { titel: '📦 Blocklager', text: '<div class="klein">Fertige Blöcke warten hier, bis der Transporter sie zur Dockhalle bringt.</div>' };
+        return { titel: sym('kiste') + ' Blocklager', text: '<div class="klein">Fertige Blöcke warten hier, bis der Transporter sie zur Dockhalle bringt.</div>' };
       case 'halle':
         var p = s.projekte.filter(function (x) { return x.phase === 'dock' && x.dock === nr; })[0];
         var warte = WT.Render.intern.stapelWarte().filter(function (w) { return w.dock === nr; })[0], wp = warte && L.projekt(s, warte.id);
-        return { titel: '⚓ Dockhalle ' + (nr + 1),
+        return { titel: sym('anker') + ' Dockhalle ' + (nr + 1),
           text: p ? schiffZeile(s, p) : (wp ? '<div><b>„' + esc(wp.name) + '"</b> ist fertig und wartet aufs Ausdocken.</div>' : '<div>Leer, bereit für das nächste Schiff.</div>'),
           knoepfe: p ? personalTabelle(s, ['stahl']) + tempoZeile(s, p) : '' };
       case 'bauplatz':
-        return { titel: '🏗️ Erweiterungsfläche', text: '<div class="klein">Hier ist Platz für eine zweite, größere Dockhalle.</div>',
+        return { titel: sym('kran') + ' Erweiterungsfläche', text: '<div class="klein">Hier ist Platz für eine zweite, größere Dockhalle.</div>',
           knoepfe: '<div class="angebot ausbau">' + ausbauEintrag(s, 'dockhalle2') + '</div>' };
       case 'pier':
         var am = inPhase(['ausruestung', 'nachbesserung', 'ueberfuehrung']);
-        return { titel: '🏗 Ausrüstungspier', text: am.map(function (p) { return schiffZeile(s, p); }).join('') || '<div>Kein Schiff am Pier.</div>',
+        return { titel: sym('kran') + ' Ausrüstungspier', text: am.map(function (p) { return schiffZeile(s, p); }).join('') || '<div>Kein Schiff am Pier.</div>',
           knoepfe: personalTabelle(s, L.AUSRUESTUNG) };
       case 'schiff':
         var sp = L.projekt(s, nr);
         if (!sp) return null;
-        return { titel: '🚢 ' + D.schiffe[sp.typ].name, text: schiffZeile(s, sp), knoepfe: tempoZeile(s, sp) };
+        return { titel: sym('schiff') + ' ' + D.schiffe[sp.typ].name, text: schiffZeile(s, sp), knoepfe: tempoZeile(s, sp) };
     }
     return null;
   }

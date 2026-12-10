@@ -706,7 +706,10 @@
     var Kn = KANAL, ym = (Kn.y0 + Kn.y1) / 2;
     var b = pendel([[Kn.x0 + 220, ym + 3], [720, ym + 3]], zt.echtT + 30, 12, [30, 10]);
     var nah = function (x, r) { return Math.abs(b.x - x) < r; };
+    var zuVorher = klappe === 0;
     klappe = I.klemm(klappe + (nah(PIERWEG, 70) ? dt : -dt) * 0.6, 0, 1);
+    if (zuVorher && klappe > 0) I.klang('bruecke');   // Warnglocke, wenn die Brücke hochgeht
+    if (dt > 0 && Math.random() < dt * 0.03) I.klang('schaf');
     Kn.tore.forEach(function (x) {   // Stemmtore: zu = quer über den Kanal, offen = an die Mauer geklappt
       if (nah(x, 26)) {
         quader(x - 9, Kn.y0, KZ, x, Kn.y0 + 1.5, 1.5, '#4a3b2c');
@@ -772,8 +775,9 @@
   }
   // Möwen kreisen über Pier und Fluss, im Sturm bleiben sie am Boden
   var MOEWEN = [[820, -170, 60, 70], [700, -120, 40, 55], [1000, -60, 80, 85], [1180, -320, 70, 65], [900, 120, 50, 75], [640, -330, 35, 50]];
-  function moewen(s) {
+  function moewen(s, dt) {
     if (s.wetter === 'sturm' || hell < 0.3) return;
+    if (dt > 0 && Math.random() < dt * 0.05) I.klang('moewe');
     var t = zt.echtT;
     ctx.strokeStyle = hell > 0.5 ? '#f4f4f0' : '#b8bec4';
     ctx.lineWidth = Math.max(1, 1.1 * K);
@@ -1940,10 +1944,10 @@
       ctx.fillText(name, a[0], a[1]);
       ctx.textAlign = 'left';
       var p = e.p, y = aussen ? a[1] + 22 : a[1] - 18;
-      if (p.gestoppt) I.schild('🛑 Stillstand', a[0], y);
-      else if (p.wartetAuf && p.wartetAuf.length && p.phase !== 'dock') I.schild('⏳ Wartet auf Material/Leute', a[0], y);
-      else if (p.wartetAufKai) I.schild('⏳ Kai belegt', a[0], y);
-      else if (p.phase === 'ueberfuehrung') I.schild('⚓ Wartet auf die Emsüberführung', a[0], y);
+      if (p.gestoppt) I.schild('Stillstand', a[0], y, '#ff6b5b');
+      else if (p.wartetAuf && p.wartetAuf.length && p.phase !== 'dock') I.schild('Wartet auf Material/Leute', a[0], y, '#f2b927');
+      else if (p.wartetAufKai) I.schild('Kai belegt', a[0], y, '#f2b927');
+      else if (p.phase === 'ueberfuehrung') I.schild('Wartet auf die Emsüberführung', a[0], y, '#6cb6ff');
     });
   }
 
@@ -2054,7 +2058,7 @@
     for (var x = TOR_X + 20; x < KAI; x += 46) baum(x + zufall(x) * 10, GELAENDE.y1 + 10, 9 + zufall(x + 1) * 3);
     siedlungVorn();
     hallenUmriss = zonen.filter(function (z) { return z.id.indexOf('halle:') === 0; }).map(function (z) { return z.huelle; });
-    moewen(s);
+    moewen(s, dt);
     nebel(s, z);
     markeZeichnen();
     beschriftung(liste, s, aus);

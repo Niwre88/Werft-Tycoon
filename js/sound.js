@@ -134,10 +134,15 @@
     // Metall auf Metall: kurzes, unharmonisches Klonken aus der Halle
     klonk: function () { var f = 700 + Math.random() * 300; [1, 1.47, 2.09, 2.56].forEach(function (k, i) { ton(f * k, 0, 0.25 - i * 0.04, 0.03 / (i + 1), 'sine'); }); },
     schweissen: function () { geraeusch(0, 0.12 + Math.random() * 0.15, 0.04, 'highpass', 3000); },
+    bruecke: function () { [0, 0.42, 0.84, 1.26].forEach(function (t0) { glocke(1180, t0, 0.45, 0.045); }); },
+    schaf: function () {   // „Mäh“: schnell zitternder Ton, der leicht abfällt
+      for (var i = 0; i < 7; i++) ton(i % 2 ? 330 : 305, i * 0.07, 0.09, 0.022, 'sawtooth', i % 2 ? 300 : 290);
+      ton(310, 0, 0.5, 0.02, 'triangle', 270);
+    },
     moewe: function () { ton(1500, 0, 0.18, 0.05, 'sine', 900); ton(1450, 0.22, 0.2, 0.04, 'sine', 850); }
   };
   // Werftgeräusche (leise, ständig) lassen sich getrennt abschalten
-  var HINTERGRUND = { schweissen: 0.15, moewe: 6, klonk: 1.5 };   // Mindestabstand in Sekunden
+  var HINTERGRUND = { schweissen: 0.15, moewe: 6, klonk: 1.5, bruecke: 20, schaf: 25 };   // Mindestabstand in Sekunden
 
   function spiele(name) {
     if (!an || !ac || ac.state !== 'running' || !KLAENGE[name]) return;

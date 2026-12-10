@@ -531,8 +531,8 @@
       }
       if (aktiv(p, 'bloecke')) funkenRegen(mitte + zz(-40, 40), BODEN - zz(5, 60), 1.4);
     }
-    if (p.phase !== 'planung' && !(p.material.stahl && p.material.stahl.da)) schild('⏳ Warten auf Stahl', mitte, h.torOben + 56);
-    if (p.gestoppt) schild('🛑 Stillstand', mitte, h.torOben + 82);
+    if (p.phase !== 'planung' && !(p.material.stahl && p.material.stahl.da)) schild('Warten auf Stahl', mitte, h.torOben + 56, '#f2b927');
+    if (p.gestoppt) schild('Stillstand', mitte, h.torOben + 82, '#ff6b5b');
   }
 
   /* ---------- Dockhalle (Vorderwand aufgeschnitten) --------------------- */
@@ -546,7 +546,7 @@
       for (var x = x0; x < x0 + (x1 - x0) * anteilFertig; x += 18) {
         ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, y0); ctx.lineTo(x + 18, y1); ctx.stroke();
       }
-      schild('🏗️ Dockhalle 2 im Bau: ' + Math.round(anteilFertig * 100) + ' %', (x0 + x1) / 2, y0 - 4);
+      schild('Dockhalle 2 im Bau: ' + Math.round(anteilFertig * 100) + ' %', (x0 + x1) / 2, y0 - 4, '#f2b927');
       return;
     }
     ctx.fillStyle = mischen('#2a3138', '#7d8b96', z.hell);
@@ -615,14 +615,19 @@
     }
   }
 
-  function schild(text, x, y) {
+  // Schild mit Text; farbe zeichnet vorne einen Punkt (rot = Stillstand, gelb = wartet, blau = Ems)
+  function schild(text, x, y, farbe) {
     ctx.font = '600 12px "Segoe UI", sans-serif';
-    var b = ctx.measureText(text).width + 14;
+    var punkt = farbe ? 12 : 0, b = ctx.measureText(text).width + 14 + punkt;
     ctx.fillStyle = 'rgba(15,20,26,0.85)';
     ctx.fillRect(x - b / 2, y - 14, b, 20);
+    if (farbe) {
+      ctx.fillStyle = farbe;
+      ctx.beginPath(); ctx.arc(x - b / 2 + 10, y - 4, 3.5, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.fillStyle = '#ffd36b';
     ctx.textAlign = 'center';
-    ctx.fillText(text, x, y);
+    ctx.fillText(text, x + punkt / 2, y);
     ctx.textAlign = 'left';
   }
 
@@ -925,10 +930,10 @@
       var unten = paeckchen || p.phase === 'dock';   // im Dock unter den Rumpf, sonst hängt der Name am Kranhaken
       ctx.fillText('„' + p.name + '"' + (paeckchen ? ' · Pierplatz 2' : ''), x + f.L / 2, unten ? kiel + 16 : kiel - f.H * (f.oben + 0.25));
       ctx.textAlign = 'left';
-      if (p.gestoppt) schild('🛑 Stillstand', x + f.L / 2, kiel - f.H * (f.oben + 0.6));
-      else if (p.wartetAuf && p.wartetAuf.length && p.phase !== 'dock') schild('⏳ Wartet auf Material/Leute', x + f.L / 2, kiel - f.H * (f.oben + 0.6));
-      else if (p.wartetAufKai) schild('⏳ Kai belegt', x + f.L / 2, kiel - f.H * (f.oben + 0.6));
-      else if (p.phase === 'ueberfuehrung') schild('⚓ Wartet auf die Emsüberführung', x + f.L / 2, kiel - f.H * (f.oben + 0.6));
+      if (p.gestoppt) schild('Stillstand', x + f.L / 2, kiel - f.H * (f.oben + 0.6), '#ff6b5b');
+      else if (p.wartetAuf && p.wartetAuf.length && p.phase !== 'dock') schild('Wartet auf Material/Leute', x + f.L / 2, kiel - f.H * (f.oben + 0.6), '#f2b927');
+      else if (p.wartetAufKai) schild('Kai belegt', x + f.L / 2, kiel - f.H * (f.oben + 0.6), '#f2b927');
+      else if (p.phase === 'ueberfuehrung') schild('Wartet auf die Emsüberführung', x + f.L / 2, kiel - f.H * (f.oben + 0.6), '#6cb6ff');
     });
 
     // Abgelieferte Schiffe fahren davon

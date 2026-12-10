@@ -8,7 +8,7 @@
 </head>
 <body>
   <header id="kopf">
-    <div class="logo">⚓ Werft-Tycoon <small>Fehnwerft · Papenburg</small></div>
+    <div class="logo"><svg class="sym"><use href="#s-anker"/></svg> Werft-Tycoon <small>Fehnwerft · Papenburg</small></div>
     <div class="werte">
       <div class="wert" id="w-geld"></div>
       <div class="wert" id="w-kredit"></div>
@@ -18,7 +18,7 @@
     </div>
     <div class="steuerung">
       <button id="b-hilfe" class="leise" title="Kurze Anleitung">?</button>
-      <button id="b-einst" class="leise" title="Einstellungen: Ton, automatische Pausen">⚙</button>
+      <button id="b-einst" class="leise" title="Einstellungen: Ton, automatische Pausen"><svg class="sym"><use href="#s-zahnrad"/></svg></button>
       <button id="b-neu" class="leise" title="Spiel neu beginnen">Neustart</button>
     </div>
   </header>
@@ -29,12 +29,12 @@
       <div id="hallenwahl" class="versteckt"></div>
       <!-- Zeitsteuerung mittig unter dem Werftbild, gut erreichbar -->
       <div id="zeitleiste">
-        <button data-tempo="0" title="Pause (Leertaste)">⏸ Pause</button>
-        <button data-tempo="1" title="Normal (Taste 1)">▶ 1×</button>
-        <button data-tempo="2" title="Schnell (Taste 2)">▶▶ 2×</button>
-        <button data-tempo="4" title="Sehr schnell (Taste 4)">▶▶▶ 4×</button>
+        <button data-tempo="0" title="Pause (Leertaste)"><svg class="sym"><use href="#s-pause"/></svg> Pause</button>
+        <button data-tempo="1" title="Normal (Taste 1)"><svg class="sym"><use href="#s-play"/></svg> 1×</button>
+        <button data-tempo="2" title="Schnell (Taste 2)"><svg class="sym"><use href="#s-vor"/></svg> 2×</button>
+        <button data-tempo="4" title="Sehr schnell (Taste 4)"><svg class="sym"><use href="#s-vorvor"/></svg> 4×</button>
       </div>
-      <div id="pause-hinweis"><b>PAUSE</b><span id="pause-grund"></span><button id="b-weiter" data-aktion="weiter">▶ Weiter</button></div>
+      <div id="pause-hinweis"><b>PAUSE</b><span id="pause-grund"></span><button id="b-weiter" data-aktion="weiter"><svg class="sym"><use href="#s-play"/></svg> Weiter</button></div>
     </div>
     <section id="panels">
       <div class="panel">

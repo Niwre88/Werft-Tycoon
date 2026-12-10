@@ -282,3 +282,54 @@ table.personal td { padding: 4px; border-top: 1px solid var(--linie); }
 #werft-tipp .angebot { margin: 0; grid-template-columns: 1fr; }
 #werft-tipp .angebot > button { justify-self: start; }
 #werft-tipp .zu { position: absolute; top: 4px; right: 4px; padding: 0 6px; }
+
+/* ---------- Paket C: Symbole und ruhigere Oberfläche ---------- */
+.sym { width: 1.15em; height: 1.15em; vertical-align: -0.2em; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.logo .sym { color: var(--gelb); width: 1.1em; height: 1.1em; }
+#w-wetter .sym, .personal .sym, .personal-tabelle .sym { color: var(--gelb); }
+.status .sym { width: 1em; height: 1em; vertical-align: -0.15em; }
+#modal h2 .sym { color: var(--gelb); }
+#b-einst .sym { width: 1.25em; height: 1.25em; }
+
+/* Kopfzeile ohne Streifenmuster, Werte als ruhige Kacheln */
+#kopf { background: linear-gradient(#1c2834, #151e27); border-bottom: 2px solid var(--gelb); }
+.wert { background: rgba(255,255,255,0.03); border-color: rgba(47,65,83,0.8); }
+
+/* Panels: weichere Ränder, Überschrift mit kleiner Markierung statt Großbuchstaben-Wand */
+.panel { background: linear-gradient(180deg, #1c2833, #18222c); border-color: rgba(47,65,83,0.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.03); }
+.panel h2 { display: flex; align-items: center; gap: 8px; font-size: 12.5px; letter-spacing: .1em; padding-bottom: 6px;
+  margin-bottom: 8px; border-bottom: 1px solid rgba(47,65,83,0.6); }
+.panel h2::before { content: ''; width: 4px; height: 13px; border-radius: 2px; background: var(--gelb); }
+.projekt { background: rgba(34,49,64,0.6); border-color: rgba(47,65,83,0.7); }
+.angebot { border-color: rgba(47,65,83,0.9); background: rgba(255,255,255,0.015); }
+
+/* Logbuch: Farbe als Strich am Rand, Text bleibt gut lesbar */
+#log li { padding: 4px 0 4px 8px; border-left: 2px solid transparent; border-bottom-color: rgba(47,65,83,0.35); }
+#log li.gut { border-left-color: var(--gut); }
+#log li.schlecht { border-left-color: var(--schlecht); }
+#log li.neu { border-left-color: var(--info); }
+#log li.entscheidung { border-left-color: var(--gelb); }
+
+/* Knöpfe: sanfte Übergänge, sichtbarer Fokus für die Tastatur */
+button { transition: background-color .15s, border-color .15s, color .15s; }
+button:focus-visible { outline: 2px solid var(--gelb); outline-offset: 1px; }
+
+/* Schmale, dunkle Bildlaufleisten */
+* { scrollbar-width: thin; scrollbar-color: #34495d transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #34495d; border-radius: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* Zahlen-Sprünge in der Kopfzeile */
+.wert.blitz-plus { animation: blitzPlus .9s ease-out; }
+.wert.blitz-minus { animation: blitzMinus .9s ease-out; }
+@keyframes blitzPlus { from { background: rgba(95,207,122,0.3); border-color: var(--gut); } }
+@keyframes blitzMinus { from { background: rgba(255,107,91,0.3); border-color: var(--schlecht); } }
+.sprung { position: fixed; z-index: 60; transform: translateX(-50%); pointer-events: none; font: 700 13px var(--zahl);
+  padding: 1px 6px; border-radius: 4px; background: rgba(12,17,23,0.9); animation: sprung 1.7s ease-out forwards; }
+.sprung.plus { color: var(--gut); }
+.sprung.minus { color: var(--schlecht); }
+@keyframes sprung { from { opacity: 0; margin-top: 6px; } 15% { opacity: 1; margin-top: 0; } 70% { opacity: 1; } to { opacity: 0; margin-top: -14px; } }
+@media (prefers-reduced-motion: reduce) { .sprung, .wert.blitz-plus, .wert.blitz-minus, #modal .box { animation: none; } }
