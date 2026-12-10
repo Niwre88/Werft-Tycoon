@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Werft-Vorschau (Testwerkzeug)</title>
+<style>html, body { margin: 0; background: #000; } canvas { width: 1280px; height: 520px; display: block; }</style>
+</head>
+<body>
+<!-- Testwerkzeug: zeigt die Werft zu einer bestimmten Spielwoche.
+     Parameter: ?woche=30&saat=7&bilder=0&wetter=regen&bisSignal=stapellauf&sek=3&ruf=60&typ=faehre&halle2=1&seite=1 -->
+<canvas id="werft"></canvas>
+<script src="../js/data.js"></script>
+<script src="../js/logic.js"></script>
+<script src="../js/render.js"></script>
+<script src="../js/render-iso.js"></script>
+<script src="bot.js"></script>
+<script>
+  var q = new URLSearchParams(location.search);
+  if (q.get('breite')) document.getElementById('werft').style.width = q.get('breite') + 'px';   // Breitbild testen
+  if (q.get('halle')) WT.Render.halleZeigen(Number(q.get('halle')));                          // 1 = Dockhalle 2 zeigen
+  if (q.get('seite')) WT.Render.modus('seite');                                                 // Seitenansicht statt Schrägansicht
+  var s =WT.Logic.neuesSpiel(Number(q.get('saat') || 7));
+  if (q.get('ruf')) s.ruf = Number(q.get('ruf'));
+  if (q.get('halle2')) { s.ausbau = { dockhalle2: { fertig: 0, done: true } }; s.docks.push({ projekt: null, gross: true }); s.kais.push({ projekt: null }); s.angebote = []; s.naechstesAngebot = 0; }
+  var R = WT.Render;
+  R.init(document.getElementById('werft'));
+  var bisWoche = Number(q.get('woche') || 0), bisSignal = q.get('bisSignal');
+  var gefunden = false;
+  for (var i = 0; i < 400 && s.status === 'laeuft'; i++) {
+    if (!bisSignal && s.woche >= bisWoche) break;
+    var sig = WT.Bot.woche(s, { typ: q.get('typ') });
+    if (bisSignal && sig.some(function (x) { return x.typ === bisSignal; })) { R.signale(sig, s); gefunden = true; break; }
+  }
+  if (q.get('wetter')) s.wetter = q.get('wetter');
+  // Tageszeit vorspulen (jedes Bild = 0,1 s, Tempo 2)
+  var bilder = Number(q.get('bilder') || 0);
+  for (var b = 0; b < bilder; b++) R.zeichne(s, 100, 2);
+  // Danach Echtzeit-Sekunden (z. B. in den Stapellauf hinein)
+  var sek = Number(q.get('sek') || 0);
+  for (var k = 0; k < sek * 30; k++) R.zeichne(s, 33, 1);
+  R.zeichne(s, 16, 1);
+  document.title = 'Woche ' + s.woche + ' ' + (gefunden ? bisSignal : '');
+  // ?foto=name -> Bild über den Testserver nach tools/fotos/name.png speichern
+  if (q.get('foto')) {
+    fetch('/foto?name=' + encodeURIComponent(q.get('foto')), { method: 'POST', body: document.getElementById('werft').toDataURL('image/png') })
+      .then(function () { document.title += ' gespeichert'; });
+  }
+</script>
+</body>
+</html>
