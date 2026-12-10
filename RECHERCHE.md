@@ -18,6 +18,8 @@ Reederei- und Personennamen im Spiel sind erfunden.
 | [C] | https://www.cash.ch/news/top-news/industrielles-kronjuwel-in-staatshand-die-rettung-der-meyer-werft-747545 |
 | [N] | https://de.wikipedia.org/wiki/Neptun_Werft |
 | [T] | https://en.wikipedia.org/wiki/Meyer_Turku |
+| [S] | https://de.wikipedia.org/wiki/Papenburg |
+| [U] | https://de.wikipedia.org/wiki/Ems |
 | [E] | https://www.nlwkn.niedersachsen.de/emssperrwerk/umweltauflagen/-38860.html (Dezember 2026: **Seite nicht gefunden, 404**) |
 
 ## Papenburg (Hauptwerft, Spielstart)
@@ -28,6 +30,15 @@ Reederei- und Personennamen im Spiel sind erfunden.
 - **Dockhalle 2** (Bau ab 2000, fertig 2002): zunächst 384 × 125 × 75 m, Dock 362 × 45 m. 2007/08 um 120 m auf 504 m verlängert, seitdem größtes überdachtes Baudock der Welt. [W]
 - Die Dockschleuse wurde 2014 um rund 1 m verbreitert. [W]
 - Großes Laserzentrum für die Stahlbearbeitung. [P]
+
+## Stadtbild Papenburg (für die Schrägansicht)
+- Papenburg ist aus der ältesten und längsten Fehnkolonie Deutschlands entstanden. Das Kanalnetz ist rund 40 km lang
+  und reicht vom Hafen an der Ems bis zum Küstenkanal; durch die Stadt führt der Hauptkanal. [S]
+- An der Verbindung des Hauptkanals mit Hafen und Ems liegen drei Klappbrücken („an der Alten Werft“). [S]
+- In einigen Kanälen liegen fest verankert Nachbauten alter Schiffe, vom einfachen Kahn bis zur großen Brigg. [S]
+- Die Seeschleuse Papenburg trennt die Mittlere Ems von der Unterems. [U]
+- Im Spiel vereinfacht: ein Kanal hinter der Wohnsiedlung mit einer Klappbrücke, einer Schleuse zur Ems und
+  einer verankerten Brigg (ohne Namen).
 - Beschäftigte Papenburg: rund 3.200 bis 3.700 je nach Jahr und Quelle. [W] [C]
 
 ## Blockbau (Produktionsablauf) [P]
@@ -95,3 +106,4 @@ Quellen: [B] https://www.nlwkn.niedersachsen.de/download/25375/Infobroschuere_zu
 - Name „Fehnwerft“, alle Reedereien, Lieferanten, Schiffs- und Personennamen.
 - Alle Preise, Bauzeiten, Personalzahlen pro Gewerk, Lieferzeiten, Ereignisse und deren Folgen.
 - Die Darstellung der Werft (vereinfachte Seitenansicht, Maßstab nicht realistisch).
+- Schafe auf dem Deich, Möwen, Bojen und Nebel sind Gestaltung, kein belegter Fakt.

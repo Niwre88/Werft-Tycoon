@@ -65,9 +65,86 @@
       x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
     });
     var oben = 92;   // Platz für Himmel und Horizont
-    K = Math.min((R.W - 40) / (x1 - x0), (R.H - oben - 24) / (y1 - y0));
-    OX = (R.LI + R.RE) / 2 - (x0 + x1) / 2 * K;
-    OY = Math.max(oben, (R.H - (y1 - y0) * K) / 2 + 10) - y0 * K;
+    K0 = Math.min((R.W - 40) / (x1 - x0), (R.H - oben - 24) / (y1 - y0));
+    OX0 = (R.LI + R.RE) / 2 - (x0 + x1) / 2 * K0;
+    OY0 = Math.max(oben, (R.H - (y1 - y0) * K0) / 2 + 10) - y0 * K0;
+    // Kamera: Bildpunkt (fx, fy) des Grundbilds steht in der Bildmitte, um z vergrößert
+    var mx = (R.LI + R.RE) / 2, my = R.H / 2;
+    if (kam.fx === null) { kam.fx = kam.zfx = mx; kam.fy = kam.zfy = my; }
+    begrenzen();
+    K = K0 * kam.z;
+    OX = mx + (OX0 - kam.fx) * kam.z;
+    OY = my + (OY0 - kam.fy) * kam.z;
+  }
+
+  /* ---------- Kamera: Zoom und Verschieben ------------------------------- */
+  // Alles in Punkten des Grundbilds (Zoom 1). z/fx/fy ist der Stand, zz/zfx/zfy das Ziel, das weich angefahren wird.
+  var K0, OX0, OY0, ZOOM_MAX = 4;
+  var kam = { z: 1, fx: null, fy: null, zz: 1, zfx: null, zfy: null, vorher: null, selbst: false };
+  // Nie über den Bildrand hinaus schieben
+  function begrenzen() {
+    if (!R || kam.fx === null) return;
+    [['z', 'fx', 'fy'], ['zz', 'zfx', 'zfy']].forEach(function (n) {
+      var hw = R.W / 2 / kam[n[0]], hh = R.H / 2 / kam[n[0]];
+      kam[n[1]] = I.klemm(kam[n[1]], R.LI + hw, R.RE - hw);
+      kam[n[2]] = I.klemm(kam[n[2]], hh, R.H - hh);
+    });
+  }
+  function kameraBewegen(dt) {
+    if (kam.fx === null) return;   // erstes Bild: einpassen setzt den Anfang
+    var k = 1 - Math.exp(-dt * 9);
+    ['z', 'fx', 'fy'].forEach(function (n) {
+      var ziel = kam[n === 'z' ? 'zz' : 'z' + n];
+      kam[n] += (ziel - kam[n]) * k;
+      if (Math.abs(ziel - kam[n]) < (n === 'z' ? 0.002 : 0.2)) kam[n] = ziel;   // einrasten, damit der Zwischenspeicher ruht
+    });
+  }
+  // Bildpunkt des Grundbilds zu einem Punkt auf dem Bildschirm
+  function grundPunkt(x, y) {
+    return [kam.fx + (x - (R.LI + R.RE) / 2) / kam.z, kam.fy + (y - R.H / 2) / kam.z];
+  }
+  function selbstGesteuert() { kam.selbst = true; }
+  // faktor > 1 vergrößert; der Punkt (x, y) unter der Maus bleibt dabei stehen
+  function zoomen(faktor, x, y) {
+    if (!R) return;
+    var mx = (R.LI + R.RE) / 2, my = R.H / 2;
+    if (x == null) { x = mx; y = my; }
+    var b = grundPunkt(x, y), z1 = I.klemm(kam.zz * faktor, 1, ZOOM_MAX);
+    kam.zz = z1; kam.zfx = b[0] - (x - mx) / z1; kam.zfy = b[1] - (y - my) / z1;
+    selbstGesteuert(); begrenzen();
+  }
+  // Verschieben um dx, dy Bildpunkte (sofort, ohne Nachlauf)
+  function schieben(dx, dy) {
+    if (!R) return;
+    kam.fx = kam.zfx = kam.fx - dx / kam.z;
+    kam.fy = kam.zfy = kam.fy - dy / kam.z;
+    selbstGesteuert(); begrenzen();
+  }
+  // Doppelklick: zum Gebäude fahren und vergrößern
+  function fokus(id) {
+    var zo = zonen.filter(function (z) { return z.id === id; })[0];
+    if (!zo) return;
+    var sx = 0, sy = 0;
+    zo.huelle.forEach(function (q) { sx += q[0]; sy += q[1]; });
+    var b = grundPunkt(sx / zo.huelle.length, sy / zo.huelle.length);
+    kam.zz = Math.max(kam.zz * 1.4, 2.2); kam.zfx = b[0]; kam.zfy = b[1];
+    selbstGesteuert(); begrenzen();
+  }
+  function ganz() { if (!R) return; kam.zz = 1; kam.zfx = (R.LI + R.RE) / 2; kam.zfy = R.H / 2; selbstGesteuert(); }
+  // Beim Ausdocken fährt die Kamera mit dem Schiff mit, danach zurück (außer der Spieler steuert selbst)
+  function kameraAusdocken(aus) {
+    if (aus && !kam.vorher) { kam.vorher = { zz: kam.zz, zfx: kam.zfx, zfy: kam.zfy }; kam.selbst = false; }
+    if (aus && !kam.selbst) {
+      var m = aus.m, x = m.x + m.L / 2;
+      kam.zz = Math.max(kam.vorher.zz, 1.8);
+      kam.zfx = OX0 + (x - m.y) * K0;
+      kam.zfy = OY0 + ((x + m.y) * C - 20) * K0;
+      begrenzen();
+    }
+    if (!aus && kam.vorher) {
+      if (!kam.selbst) { kam.zz = kam.vorher.zz; kam.zfx = kam.vorher.zfx; kam.zfy = kam.vorher.zfy; }
+      kam.vorher = null;
+    }
   }
 
   /* ---------- Flächen, Licht, Kästen ------------------------------------- */
@@ -257,6 +334,7 @@
     for (var x = G.x0; x <= KAI; x += 50) linie([x, Math.max(x < G.knick ? G.ecke : G.y0, H0 - x + 2), 0], [x, G.y1, 0], '#000000', 1);
     for (var y = G.y0; y <= G.y1; y += 50) linie([Math.max(y < G.ecke ? G.knick : G.x0, H0 - y + 2), y, 0], [KAI, y, 0], '#000000', 1);
     ctx.globalAlpha = 1;
+    bodenStruktur(nass);
     // Rasen vor der Verwaltung und am Zaun
     bodenRechteck(VERWALTUNG.x0 - 10, VERWALTUNG.y1, VERWALTUNG.x1 + 10, 343, rasen);
     bodenRechteck(G.x0, G.y1 - 12, G.x1, G.y1, rasen);
@@ -267,6 +345,8 @@
       [GASSE - 8, HINTEN - 9, GASSE + 8, STRASSE[1]],
       [GASSE - 8, HINTEN - 9, PIERWEG + 8, HINTEN + 9],
       [PIERWEG - 8, STADT - 11, PIERWEG + 8, HINTEN + 9],
+      [PIERWEG - 8, DEICH.y - 6, PIERWEG + 8, KANAL.y0 - 2],
+      [PIERWEG - 8, KANAL.y1 + 2, PIERWEG + 8, STADT - 11],
       [H0 - STADT, STADT - 11, PIERWEG + 8, STADT + 11],
       [H0 - VORSTADT, VORSTADT - 10, KAI, VORSTADT + 10],
       [TOR_X - 48, 150, TOR_X - 32, VORSTADT],
@@ -289,6 +369,34 @@
     }
   }
 
+  // Unregelmäßigkeiten im Boden (im Zwischenspeicher, kostet also kaum Zeit)
+  function weicherFleck(x, y, rx, ry, rgb, a) {
+    if (x + y < HORIZONT + 10) return;
+    var p = P(x, y, 0), r = rx * K, g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+    g.addColorStop(0, 'rgba(' + rgb + ',' + a + ')');
+    g.addColorStop(1, 'rgba(' + rgb + ',0)');
+    ctx.save(); ctx.translate(p[0], p[1]); ctx.scale(1, ry / rx);
+    ctx.fillStyle = g; ctx.fillRect(-r, -r, r * 2, r * 2);
+    ctx.restore();
+  }
+  function bodenStruktur(nass) {
+    var G = GELAENDE, i, x, y;
+    if (!winter) for (i = 0; i < 70; i++) {   // Wiesen: hellere und dunklere Stellen
+      x = -900 + zufall(i * 3.1) * 1500; y = -700 + zufall(i * 5.7) * 1350;
+      var aufWerft = x > G.x0 && x < KAI && y > (x < G.knick ? G.ecke : G.y0) && y < G.y1;
+      if (!aufWerft && x < KAI - 10) weicherFleck(x, y, 40 + zufall(i) * 50, 18 + zufall(i + 1) * 12, i % 2 ? '120,150,70' : '60,90,45', 0.18);
+    }
+    for (i = 0; i < 45; i++) {   // Beton: Ölflecken und Reifenabrieb
+      x = G.x0 + zufall(i * 7.3) * (KAI - G.x0); y = G.y0 + zufall(i * 2.9) * (G.y1 - G.y0);
+      if (x < G.knick && y < G.ecke) continue;
+      weicherFleck(x, y, 6 + zufall(i + 4) * 12, 3 + zufall(i + 5) * 5, '30,32,36', winter ? 0.05 : 0.16);
+    }
+    if (nass) for (i = 0; i < 26; i++) {   // Pfützen spiegeln den Himmel
+      x = G.x0 + zufall(i * 4.7 + 1) * (KAI - G.x0); y = G.y0 + zufall(i * 8.3 + 2) * (G.y1 - G.y0);
+      if (x < G.knick && y < G.ecke) continue;
+      weicherFleck(x, y, 10 + zufall(i + 7) * 14, 4 + zufall(i + 8) * 4, '170,195,215', 0.45);
+    }
+  }
   // Weiße Striche für Stellplätze: Spalten je 15 breit, Reihen je 18 tief
   function parkLinien(x0, y0, spalten, reihen, abstand) {
     ctx.globalAlpha = 0.55;
@@ -374,6 +482,7 @@
       for (var x = x0; x < x1; n++) {
         var r = function (k) { return zufall(n * 13 + k); };
         var w = 30 + Math.floor(r(1) * 4) * 8, wahl = r(2), dd = d - Math.floor(r(5) * 3) * 4;
+        if (x + w > x1) break;
         var art = wahl < 0.1 ? 'flach' : (wahl < 0.2 && w >= 46 ? 'block' : (r(3) < 0.5 ? 'giebelX' : 'giebelY'));
         var hs = { id: n, x: x, y: y + d - dd, w: w, d: dd, art: art, dh: 8 + r(6) * 6,
           h: art === 'block' ? 26 : (art === 'flach' || r(4) < 0.35 ? 9 : 17),
@@ -384,10 +493,15 @@
         x += w + 24 + Math.floor(r(14) * 3) * 8;
       }
     }
-    reihe(110, 590, -382, 38);    // hinterste Reihe
+    reihe(110, 530, -382, 38);    // hinterste Reihe, nördlich vom Kanal
     reihe(10, 590, -298, 38);     // an der Straße, Nordseite
     reihe(10, 515, -201, 34);     // Südseite, Gärten zur Werft
     reihe(-860, 260, 618, 36);    // vor der Werft
+    // zwei Bauernhöfe zwischen den Feldern: lang, flach, großes Dach
+    [[250, -470], [436, -585]].forEach(function (q, i) {
+      haeuser.push({ id: 900 + i, x: q[0], y: q[1], w: 34, d: 62, art: 'giebelY', h: 10, dh: 20, wand: '#8e4a38', dach: i ? '#4a4f55' : '#9c4a3a',
+        tuer: '#2d5a3c', schorn: true, garten: false, baum: true, auto: i ? null : '#4f7f4a' });
+    });
     haeuser.sort(function (a, b) { return (a.x + a.y + (a.w + a.d) / 2) - (b.x + b.y + (b.w + b.d) / 2); });
   }
 
@@ -486,8 +600,226 @@
     if (rd.x + rd.y > HORIZONT + 6) passant(rp[0], rp[1], '#2e6f9e', zt.echtT, rd.s, gr, true);
   }
 
+
+  /* ---------- Fehnkanal, Schleuse, Klappbrücke, Deich ------------------------ */
+  // Vorbild: Papenburgs Kanäle mit Klappbrücken und verankerten Schiffsnachbauten (RECHERCHE.md, „Stadtbild“)
+  var KANAL = { y0: -326, y1: -310, x0: 70, tore: [556, 594] };
+  var DEICH = { x0: 545, k0: 578, k1: 590, x1: 618, y: -345, h: 7 };
+  var KZ = -3;                        // Wasserstand im Kanal
+  var klappe = 0;                     // Klappbrücke: 0 zu, 1 offen
+
+  // Ruhende Teile (im Zwischenspeicher): Wasser, Ufermauer, Brigg, Kahn
+  function kanalBett() {
+    var Kn = KANAL, wasser = I.mischenHex('#1d3546', winter ? '#7f9fb2' : '#4d87a6', hell);
+    fuellen([[Kn.x0, Kn.y0, KZ], [KAI, Kn.y0, KZ], [KAI, Kn.y1, KZ], [Kn.x0, Kn.y1, KZ]], wasser);
+    fuellen([[Kn.x0, Kn.y0, KZ], [KAI, Kn.y0, KZ], [KAI, Kn.y0, 0], [Kn.x0, Kn.y0, 0]], '#7e4636');   // Klinkermauer
+    linie([Kn.x0, Kn.y0, 0], [KAI, Kn.y0, 0], '#cfc8bb', 0.8);
+    linie([Kn.x0, Kn.y1, 0], [KAI, Kn.y1, 0], '#cfc8bb', 0.8);
+    ctx.globalAlpha = 0.25;   // Himmel spiegelt sich
+    for (var x = Kn.x0 + 20; x < KAI - 10; x += 37) linie([x, Kn.y0 + 4 + (x % 3) * 3, KZ], [x + 9, Kn.y0 + 4 + (x % 3) * 3, KZ], '#ffffff', 0.8);
+    ctx.globalAlpha = 1;
+    // Schleusenkammer: Poller und Steuerhäuschen
+    Kn.tore.forEach(function (x) { quader(x - 3, Kn.y0 - 9, 0, x + 3, Kn.y0 - 3, 6, '#e6e1d6', '#5e3a2c'); });
+    for (var px = Kn.tore[0] + 8; px < Kn.tore[1]; px += 10) quader(px, Kn.y1 + 1, 0, px + 1.5, Kn.y1 + 2.5, 1.5, '#2b2b2b');
+    kahn(205, '#3d3a33');
+    kahn(255, '#2d4a5e');
+    brigg(390);
+  }
+  function kahn(x, farbe) {
+    var f = { x: x, y: KANAL.y1 - 5, z: KZ, ach: 'x', s: 1 };
+    teile(f, [[-14, -3.5, 0, 14, 3.5, 4.5, farbe, '#6b5a3a'], [-14, -3, 4.5, -8, 3, 7, '#e9e5da', '#7b3b30']]);
+  }
+  // Verankerter Nachbau einer Brigg: zwei Masten mit Rahen, Segel aufgetucht
+  function brigg(x) {
+    var f = { x: x, y: (KANAL.y0 + KANAL.y1) / 2, z: KZ, ach: 'x', s: -1 }, z0 = KZ + 7;
+    teile(f, [[-32, -5, 0, 28, 5, 7, '#2a2522', '#8a6a48'], [-32, -4.5, 7, -22, 4.5, 11, '#5a3a26', '#6b4a32'], [28, -1, 5.5, 42, 1, 6.5, '#5a3a26']]);
+    var a = welt(f, -32, 5.1), b = welt(f, 28, 5.1);
+    linie([a[0], a[1], KZ + 4.5], [b[0], b[1], KZ + 4.5], '#e9e5da', 0.9);   // weißer Streifen
+    var bug = welt(f, 42, 0), heck = welt(f, -32, 0), segel = hell > 0.5 ? '#efe7d2' : '#8d8a80';
+    [[12, 48], [-12, 44]].forEach(function (m) {
+      var p = welt(f, m[0], 0), top = KZ + m[1];
+      linie([p[0], p[1], z0], [p[0], p[1], top], '#3b2a1c', 1);
+      [0.45, 0.66, 0.85].forEach(function (h, i) {   // Rahen mit aufgetuchten Segeln
+        var zr = z0 + (top - z0) * h, br = 8 - i * 2, l = welt(f, m[0], -br), r = welt(f, m[0], br);
+        linie([l[0], l[1], zr], [r[0], r[1], zr], segel, 1.6);
+      });
+      ctx.globalAlpha = 0.55;   // Wanten und Stage
+      linie([p[0], p[1], top], [bug[0], bug[1], KZ + 6], '#2b2b2b', 0.4);
+      linie([p[0], p[1], top], [heck[0], heck[1], KZ + 11], '#2b2b2b', 0.4);
+      ctx.globalAlpha = 1;
+    });
+  }
+  // Deich an der Ems, nördlich der Kanalmündung
+  function deich() {
+    var D = DEICH, H = HORIZONT + 2, hz = HORIZONT + 2 + D.h / C;   // hohe Punkte reichen weiter nach vorn bis zum Horizont
+    var gras = winter ? '#e3e9ec' : '#6f9254', hang = winter ? '#d5dde1' : '#7d9f5e';
+    flaeche([[D.x0, D.y, 0], [D.k0, D.y, D.h], [D.k0, hz - D.k0, D.h], [D.x0, H - D.x0, 0]], hang, norm([-D.h, 0, D.k0 - D.x0]));
+    flaeche([[D.k0, D.y, D.h], [D.k1, D.y, D.h], [D.k1, hz - D.k1, D.h], [D.k0, hz - D.k0, D.h]], gras, [0, 0, 1]);
+    flaeche([[D.k1, D.y, D.h], [D.x1, D.y, 0], [D.x1, H - D.x1, 0], [D.k1, hz - D.k1, D.h]], hang, norm([D.h, 0, D.x1 - D.k1]));
+    flaeche([[D.x0, D.y, 0], [D.x1, D.y, 0], [D.k1, D.y, D.h], [D.k0, D.y, D.h]], gras, [0, 1, 0]);
+    linie([(D.k0 + D.k1) / 2, D.y, D.h], [(D.k0 + D.k1) / 2, hz - (D.k0 + D.k1) / 2, D.h], 'rgba(160,140,100,0.5)', 1.5);   // Trampelpfad
+  }
+  // Lange, schmale Felder hinter dem Ort, getrennt durch Gräben
+  function felder() {
+    var farben = winter ? ['#e3e9ec', '#dbe2e6'] : ['#7d9a55', '#a3a35a', '#8a6f4c', '#6f8f50', '#b5a866', '#768f4c'];
+    for (var i = 0, x = 112; x < DEICH.x0 - 20; i++, x += 46) {
+      var f = farben[i % farben.length], y1 = -392;
+      bodenRechteck(x, -2000, x + 42, y1, f);
+      if (!winter && f === '#8a6f4c') {   // gepflügt: Furchen
+        ctx.globalAlpha = 0.25;
+        for (var fx = x + 4; fx < x + 42; fx += 5) linie([fx, HORIZONT + 4 - fx, 0], [fx, y1, 0], '#5e4630', 0.8);
+        ctx.globalAlpha = 1;
+      }
+      linie([x + 44, HORIZONT + 4 - x - 44, 0], [x + 44, y1, 0], winter ? '#c9d6dd' : '#4f7f8f', 1.2);   // Graben
+    }
+  }
+  // Schafe: grasen langsam hin und her
+  var SCHAFE = [];
+  (function () {
+    for (var i = 0; i < 9; i++) SCHAFE.push({ x: DEICH.x0 + 8 + (i * 37) % (DEICH.x1 - DEICH.x0 - 14), y: -380 - i * 46, p: i * 1.7 });
+    for (var k = 0; k < 11; k++) {   // Weide neben der Werft, nur der Teil vor dem Horizont
+      var x = -300 + (k * 47) % 135, ymin = Math.max(-205 - x, -30);
+      SCHAFE.push({ x: x, y: ymin + (k * 71) % 100 / 100 * (108 - ymin), p: k * 2.3, weide: true });
+    }
+  })();
+  function schafHoehe(s) {
+    if (s.weide) return 0;
+    var D = DEICH;
+    if (s.x < D.k0) return D.h * (s.x - D.x0) / (D.k0 - D.x0);
+    if (s.x > D.k1) return D.h * (D.x1 - s.x) / (D.x1 - D.k1);
+    return D.h;
+  }
+  function schafe(weide) {
+    var t = zt.echtT, wolle = winter ? '#f4f4f0' : (hell > 0.5 ? '#ecebe4' : '#9c9e9c');
+    SCHAFE.forEach(function (s) {
+      if (!!s.weide !== weide) return;
+      var dx = Math.sin(t * 0.05 + s.p) * 6, x = s.x + dx, y = s.y + Math.cos(t * 0.037 + s.p) * 4;
+      if (x + y < HORIZONT + 8) return;
+      var z = schafHoehe({ x: x, weide: s.weide }), fr = Math.cos(t * 0.05 + s.p) > 0 ? 1 : -1;
+      var kopfAb = Math.sin(t * 0.7 + s.p * 3) > 0 ? -0.8 : 0;   // grasen: Kopf runter
+      teile({ x: x, y: y, z: z, ach: 'x', s: fr }, [[-2.5, -0.5, 0, -1.8, 0.5, 1.6, '#2b2b2b'], [1.6, -0.5, 0, 2.3, 0.5, 1.6, '#2b2b2b'],
+        [-3, -1.6, 1.4, 3, 1.6, 4, wolle], [3, -0.9, 2.2 + kopfAb, 4.6, 0.9, 3.8 + kopfAb, '#2b2b2b']]);
+    });
+  }
+  // Bewegte Teile am Kanal: ein Boot fährt zur Ems und zurück, Schleusentore und Klappbrücke öffnen für es
+  function kanalVerkehr(dt) {
+    var Kn = KANAL, ym = (Kn.y0 + Kn.y1) / 2;
+    var b = pendel([[Kn.x0 + 220, ym + 3], [720, ym + 3]], zt.echtT + 30, 12, [30, 10]);
+    var nah = function (x, r) { return Math.abs(b.x - x) < r; };
+    klappe = I.klemm(klappe + (nah(PIERWEG, 70) ? dt : -dt) * 0.6, 0, 1);
+    Kn.tore.forEach(function (x) {   // Stemmtore: zu = quer über den Kanal, offen = an die Mauer geklappt
+      if (nah(x, 26)) {
+        quader(x - 9, Kn.y0, KZ, x, Kn.y0 + 1.5, 1.5, '#4a3b2c');
+        quader(x - 9, Kn.y1 - 1.5, KZ, x, Kn.y1, 1.5, '#4a3b2c');
+      } else quader(x - 1, Kn.y0, KZ, x + 1, Kn.y1, 1.5, '#4a3b2c', '#6b5a3a');
+    });
+    var f = { x: b.x, y: b.y, z: KZ, ach: 'x', s: b.s };
+    if (b.faehrt) kielwasserKlein(f);
+    if (b.x < KAI + 120) teile(f, BOOTE.motorboot.teile);
+    if (hell < 0.5) { var l = P(b.x, b.y, KZ + 6); I.licht({ x: l[0], y: l[1], r: 7, farbe: 'rgba(255,230,170,0.7)' }); }
+    klappbruecke();
+    schafe(false);
+  }
+  function kielwasserKlein(f) {
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    for (var k = 1; k < 5; k++) {
+      var w = welt(f, -8 - k * 6, 0), q = P(w[0], w[1], f.z);
+      ctx.fillRect(q[0] - 2 * K, q[1], (4 + k) * K, Math.max(1, K * 0.8));
+    }
+  }
+  // Klappbrücke mit weißem Portal und Gegengewicht, Drehachse am Südufer
+  function klappbruecke() {
+    var Kn = KANAL, x0 = PIERWEG - 9, x1 = PIERWEG + 9, ya = Kn.y1 + 2, L = Kn.y1 - Kn.y0 + 4, w = klappe * 1.25;
+    var yE = ya - Math.cos(w) * L, zE = Math.sin(w) * L;
+    quader(x0, Kn.y1, KZ, x1, ya + 1, 0.5, '#8e8f90');   // Widerlager
+    var deck = [[x0, ya, 0.8], [x1, ya, 0.8], [x1, yE, zE + 0.8], [x0, yE, zE + 0.8]];
+    flaeche([[x0, ya, 0], [x1, ya, 0], [x1, yE, zE], [x0, yE, zE]], '#6b5a3a', [0, Math.sin(w), -Math.cos(w)]);
+    flaeche(deck, '#7a6a52', [0, -Math.sin(w), Math.cos(w)]);
+    flaeche([[x1, ya, 0], [x1, yE, zE], [x1, yE, zE + 0.8], [x1, ya, 0.8]], '#5a4a36', [1, 0, 0]);
+    // Portal: zwei Pfosten, Querbalken, Waagebalken zum Brückenende
+    var weiss = hell > 0.5 ? '#f2f0ea' : '#9aa0a5', zt2 = 16;
+    [x0 - 1.5, x1 + 1.5].forEach(function (x) {
+      quader(x - 0.8, ya + 1, 0, x + 0.8, ya + 2.6, zt2, weiss);
+      var by = ya + 1.8 + Math.cos(w) * 9, bz = zt2 - Math.sin(w) * 9;   // Gegengewicht hinten
+      linie([x, by, bz], [x, yE, zE + 2], weiss, 1.1);
+      linie([x, yE, zE + 2], [x, yE, zE + 0.8], weiss, 0.5);
+      quader(x - 1, by - 1.5, bz - 2.5, x + 1, by + 1.5, bz, '#3b3f44');
+    });
+    linie([x0 - 1.5, ya + 1.8, zt2], [x1 + 1.5, ya + 1.8, zt2], weiss, 1.1);
+    if (klappe > 0.05 && Math.sin(zt.echtT * 6) > 0) { var r = P(x1 + 3, ya + 4, 3); I.licht({ x: r[0], y: r[1], r: 5, farbe: 'rgba(255,60,40,0.9)' }); }
+  }
+
+  /* ---------- Bojen, Möwen, Nebel ------------------------------------------ */
+  // Fahrwasser der Ems: grüne spitze Tonnen am Werftufer, rote stumpfe am anderen Ufer
+  var BOJEN = [];
+  (function () { for (var y = -1000; y < 500; y += 250) BOJEN.push({ x: 1095, y: y, gruen: true }, { x: 1345, y: y + 125, gruen: false }); })();
+  function bojen() {
+    var t = zt.echtT;
+    BOJEN.forEach(function (b, i) {
+      if (b.x + b.y < HORIZONT + 30) return;
+      var z = WZ + Math.sin(t * 1.6 + i) * 0.6, farbe = b.gruen ? '#2f7d4a' : '#b8352a';
+      quader(b.x - 1.8, b.y - 1.8, z - 1, b.x + 1.8, b.y + 1.8, z + 4, farbe);
+      if (b.gruen) {   // Spitze
+        var sp = [b.x, b.y, z + 8];
+        flaeche([[b.x + 1.8, b.y - 1.8, z + 4], [b.x + 1.8, b.y + 1.8, z + 4], sp], farbe, norm([1, 0, 0.5]));
+        flaeche([[b.x - 1.8, b.y + 1.8, z + 4], [b.x + 1.8, b.y + 1.8, z + 4], sp], farbe, norm([0, 1, 0.5]));
+      }
+      if (hell < 0.5 && Math.sin(t * 2.2 + i * 1.3) > 0.6) {
+        var l = P(b.x, b.y, z + 8);
+        I.licht({ x: l[0], y: l[1], r: 7, farbe: b.gruen ? 'rgba(80,255,120,0.9)' : 'rgba(255,70,50,0.9)' });
+      }
+    });
+  }
+  // Möwen kreisen über Pier und Fluss, im Sturm bleiben sie am Boden
+  var MOEWEN = [[820, -170, 60, 70], [700, -120, 40, 55], [1000, -60, 80, 85], [1180, -320, 70, 65], [900, 120, 50, 75], [640, -330, 35, 50]];
+  function moewen(s) {
+    if (s.wetter === 'sturm' || hell < 0.3) return;
+    var t = zt.echtT;
+    ctx.strokeStyle = hell > 0.5 ? '#f4f4f0' : '#b8bec4';
+    ctx.lineWidth = Math.max(1, 1.1 * K);
+    MOEWEN.forEach(function (m, i) {
+      var w = t * (0.35 + i * 0.04) * (i % 2 ? 1 : -1) + i, x = m[0] + Math.cos(w) * m[2], y = m[1] + Math.sin(w) * m[2] * 0.6;
+      var p = P(x, y, m[3] + Math.sin(t * 0.7 + i) * 6), fl = Math.sin(t * 8 + i * 2) * 2.5 * K, b = 4.5 * K;
+      ctx.beginPath();
+      ctx.moveTo(p[0] - b, p[1] - fl); ctx.quadraticCurveTo(p[0] - b / 2, p[1] - 2 * K, p[0], p[1]);
+      ctx.quadraticCurveTo(p[0] + b / 2, p[1] - 2 * K, p[0] + b, p[1] - fl);
+      ctx.stroke();
+    });
+  }
+  // Morgens liegt Dunst über Ems und Feldern, bei Nebel über allem
+  function nebel(s, z) {
+    var morgen = Math.max(0, 1 - Math.abs(z.phase - 0.29) / 0.09) * (s.wetter === 'sturm' ? 0 : 0.7);
+    var dicht = s.wetter === 'nebel' ? 1 : morgen;
+    if (dicht < 0.02) return;
+    var t = zt.echtT, farbe = hell > 0.5 ? '235,240,242' : '150,160,170';
+    for (var i = 0; i < 16; i++) {
+      var ufer = i < 10, x = ufer ? KAI + 60 + (i * 83) % (UFER - KAI - 60) : 150 + (i * 97) % 380;
+      var y = (ufer ? -900 : -760) + (i * 157) % 1100 + (t * 4 + i * 40) % 160;
+      if (!ufer) y = Math.min(y, -400);
+      if (x + y < HORIZONT + 20) continue;
+      var p = P(x, y, ufer ? WZ + 3 : 2), rx = (120 + (i % 4) * 30) * K, ry = (16 + (i % 3) * 5) * K;
+      // weich auslaufender Fleck: Kreisverlauf, flach gedrückt
+      var g0 = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+      g0.addColorStop(0, 'rgba(' + farbe + ',' + (0.3 * dicht) + ')');
+      g0.addColorStop(1, 'rgba(' + farbe + ',0)');
+      ctx.save();
+      ctx.translate(p[0], p[1]); ctx.scale(1, ry / rx);
+      ctx.fillStyle = g0; ctx.fillRect(-rx, -rx, rx * 2, rx * 2);
+      ctx.restore();
+    }
+    if (s.wetter === 'nebel') {   // Dunstschleier: zum Horizont hin dichter
+      var yH = OY + HORIZONT * C * K, g = ctx.createLinearGradient(0, 0, 0, R.H);
+      var h = I.klemm(yH / R.H, 0.05, 0.9);
+      g.addColorStop(0, 'rgba(' + farbe + ',0.15)');
+      g.addColorStop(h, 'rgba(' + farbe + ',0.45)');
+      g.addColorStop(Math.min(1, h + 0.25), 'rgba(' + farbe + ',0.16)');
+      g.addColorStop(1, 'rgba(' + farbe + ',0.06)');
+      ctx.fillStyle = g; ctx.fillRect(R.LI, 0, R.W, R.H);
+    }
+  }
+
   /* ---------- Zwischenspeicher für ruhende Teile -------------------------- */
-  // Boden, Wohnhäuser, Schatten und Parkplätze ändern sich kaum. Sie werden in drei eigene Bilder gezeichnet
+  // Boden, Felder, Kanal, Wohnhäuser, Schatten und Parkplätze ändern sich kaum. Sie werden in vier eigene Bilder gezeichnet
   // und nur neu erstellt, wenn sich Bildgröße, Wetter oder Belegschaft ändern, sonst alle 1,5 s
   // (für Licht und Sonnenstand). Dazwischen wird das fertige Bild eingesetzt: das spart viel Rechenzeit.
   var ebenen = [], ebenenSchluessel = '', ebenenZeit = -99, ebenenLicht = [], ebenenT = null;
@@ -499,7 +831,14 @@
     var haupt = ctx, lichtFlaeche = I.lichtFlaeche, nacht = hell < 0.55;
     ebenenT = haupt.getTransform();
     I.lichtFlaeche = function (l) { ebenenLicht.push(l); };   // Fensterlicht merken und jedes Bild neu setzen
-    [function () { boden(s, wetter); haeuser.forEach(function (h) { if (h.y < STADT) haus(h, nacht); }); },
+    [function () {
+        boden(s, wetter);
+        felder();
+        deich();
+        haeuser.forEach(function (h) { if (h.y < KANAL.y0) haus(h, nacht); });
+        kanalBett();
+      },
+      function () { haeuser.forEach(function (h) { if (h.y > KANAL.y0 && h.y < STADT) haus(h, nacht); }); },
       function () {
         haeuser.forEach(function (h) { if (h.y > STADT && h.y < 0) haus(h, nacht); });
         parken(165, -120, 28, 2, 42, Math.round(I.klemm(leute / 5, 4, 56)), 7);   // hinter der Halle
@@ -536,7 +875,7 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(ebenen[k], m.e - ebenenT.e, m.f - ebenenT.f);
     ctx.restore();
-    if (k === 2) ebenenLicht.forEach(function (l) { I.lichtFlaeche(l); });
+    if (k === 3) ebenenLicht.forEach(function (l) { I.lichtFlaeche(l); });
   }
 
   function stadtVerkehrHinten() {
@@ -552,7 +891,7 @@
       { weg: [[HORIZONT - VORSTADT + 4, VORSTADT - 5], [KAI - 10, VORSTADT - 5]], v: 30, versatz: 300 },
       { weg: [[KAI - 10, VORSTADT + 5], [HORIZONT - VORSTADT + 4, VORSTADT + 5]], v: 34, versatz: 100 }
     ]);
-    ebeneZeigen(2);
+    ebeneZeigen(3);
   }
 
   // Geparkte Autos in Reihen (je Reihe abwechselnd vorwärts und rückwärts eingeparkt)
@@ -843,14 +1182,25 @@
       if (a.fenster) fensterReihen(x0, x1, y1, z0, z1, a.fenster, 1, false, leuchten);
       if (a.luken) fensterReihen(x0, x1, y1, z0, z1, a.luken, a.reihen || 1, false, false);
       if (a.bullaugen) fensterReihen(x0, x1, y1, z0, z1, a.bullaugen, 1, true, leuchten);
-      // Brückenfenster vorne
-      if (a.fenster && i === liste.length - 1) fuellen([[x1, y1 - 3, z1 - 4], [x1, y0 + 3, z1 - 4], [x1, y0 + 3, z1 - 1.5], [x1, y1 - 3, z1 - 1.5]], leuchten && hell < 0.6 ? '#ffd98a' : '#2c3e50');
+      var bruecke = a.fenster && i === f.aufbauten.length - 1;
+      if (bruecke) {   // Brückennock: Flügel links und rechts, Brückenfenster vorne
+        quader(x1 - 7, y0 - 3, z1 - 1.6, x1, y1 + 3, z1 - 0.6, far.aufbau);
+        fuellen([[x1, y1 - 3, z1 - 4], [x1, y0 + 3, z1 - 4], [x1, y0 + 3, z1 - 1.5], [x1, y1 - 3, z1 - 1.5]], leuchten && hell < 0.6 ? '#ffd98a' : '#2c3e50');
+      }
+      if (st.lackiert) {   // Reling an der Oberkante, zwei Holme
+        var rf = hell > 0.5 ? 'rgba(240,240,236,0.85)' : 'rgba(150,160,170,0.7)';
+        [0.7, 1.4].forEach(function (h) {
+          linie([x0, y1, z1 + h], [x1, y1, z1 + h], rf, 0.35);
+          linie([x1, y1, z1 + h], [x1, y0, z1 + h], rf, 0.35);
+        });
+      }
     });
-    if (zeigen && !spiegel && m.typ === 'kreuzfahrtschiff' && zeigen >= 2) {   // Rettungsboote
+    var boote = { kreuzfahrtschiff: [8, 0.2, 0.075], faehre: [5, 0.3, 0.09] }[m.typ];
+    if (boote && zeigen >= 2 && !spiegel && st.lackiert) {   // Rettungsboote an der Bordwand
       var zB = m.zk + f.aufbauten[1].y0 * m.hd + 1.5, yB = m.y + m.B / 2 * 0.86 + 1.5;
-      for (var b = 0; b < 8; b++) {
-        var bx = m.x + m.L * (0.2 + b * 0.075);
-        quader(bx, yB, zB, bx + m.L * 0.05, yB + 3, zB + 3, '#f07a1a');
+      for (var b = 0; b < boote[0]; b++) {
+        var bx = m.x + m.L * (boote[1] + b * boote[2]);
+        quader(bx, yB, zB, bx + m.L * 0.05, yB + 3, zB + 3, '#f07a1a', '#f4f4f0');
       }
     }
     if (st.fertig && !spiegel && m.typ === 'kreuzfahrtschiff') {   // Pool auf dem Oberdeck
@@ -1652,9 +2002,11 @@
     dA = I.klemm(zt.animT - letzteAnimT, 0, 0.5); letzteAnimT = zt.animT;
     leute = Object.keys(s.personal).reduce(function (a, g) { return a + s.personal[g].stamm + s.personal[g].leih; }, 0);
     zonen = [];
+    kameraBewegen(dt);
     einpassen();
     sonneSetzen(z);
     var aus = ausdocken(s, dt);
+    kameraAusdocken(aus);
     var liste = schwimmer(s, dt, tempo, aus, z);
     var kraene = kraeneVon(s);
 
@@ -1663,9 +2015,12 @@
     ruheEbenen(s, wetter);
     ebeneZeigen(0);
     wellen();
+    bojen();
     emsVerkehr(dt);
-    stadtVerkehrHinten();
+    kanalVerkehr(dt);
     ebeneZeigen(1);
+    stadtVerkehrHinten();
+    ebeneZeigen(2);
     schornsteinRauch();
     wolkenSchattenZeichnen(dt, wetter);
     spiegelbilder(liste);
@@ -1674,6 +2029,7 @@
     zaun(TOR_X, GELAENDE.ecke, TOR_X, 343);
     zaun(TOR_X, GELAENDE.ecke, GELAENDE.knick, GELAENDE.ecke);
     zaun(GELAENDE.knick, Math.max(GELAENDE.y0, HORIZONT - GELAENDE.knick + 6), GELAENDE.knick, GELAENDE.ecke);
+    schafe(true);
     for (var b = 0; b < 9; b++) baum(-420 + b * 31 + zufall(b) * 8, 120 + zufall(b + 9) * 55, 9 + zufall(b + 3) * 3);
     verwaltung(s);
     pfoertner(dt);
@@ -1698,6 +2054,8 @@
     for (var x = TOR_X + 20; x < KAI; x += 46) baum(x + zufall(x) * 10, GELAENDE.y1 + 10, 9 + zufall(x + 1) * 3);
     siedlungVorn();
     hallenUmriss = zonen.filter(function (z) { return z.id.indexOf('halle:') === 0; }).map(function (z) { return z.huelle; });
+    moewen(s);
+    nebel(s, z);
     markeZeichnen();
     beschriftung(liste, s, aus);
   }
@@ -1722,5 +2080,6 @@
   }
 
   WT.RenderIso = { szene: szene, ort: ort, signal: signal, treffer: treffer,
-    markieren: function (id) { markiert = id; } };
+    markieren: function (id) { markiert = id; },
+    kamera: { zoomen: zoomen, schieben: schieben, fokus: fokus, ganz: ganz, zoom: function () { return kam.zz; } } };
 })(typeof window !== 'undefined' ? window : globalThis);

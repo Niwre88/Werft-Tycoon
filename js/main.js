@@ -202,6 +202,8 @@
       if (e.key === '2') tempoSetzen(2);
       if (e.key === '4') tempoSetzen(4);
       if (e.key === 'v' || e.key === 'V') { var b = document.querySelector('[data-aktion=ansicht]'); if (b) b.click(); }
+      var zoom = { '+': 'rein', '-': 'raus', '0': 'ganz' }[e.key];
+      if (zoom) { var z = document.querySelector('[data-aktion=zoom][data-wert=' + zoom + ']'); if (z) z.click(); }
     });
 
     WT.UI.aktualisieren(stand);

@@ -32,6 +32,12 @@
     if (bisSignal && sig.some(function (x) { return x.typ === bisSignal; })) { R.signale(sig, s); gefunden = true; break; }
   }
   if (q.get('wetter')) s.wetter = q.get('wetter');
+  // ?zoom=2.5&zx=900&zy=300 -> Kamera vergrößert auf den Bildpunkt zx/zy (Schrägansicht)
+  if (q.get('zoom')) {
+    R.zeichne(s, 16, 1);
+    WT.RenderIso.kamera.zoomen(Number(q.get('zoom')), q.get('zx') ? Number(q.get('zx')) : null, q.get('zy') ? Number(q.get('zy')) : null);
+    for (var kz = 0; kz < 60; kz++) R.zeichne(s, 33, 0);
+  }
   // Tageszeit vorspulen (jedes Bild = 0,1 s, Tempo 2)
   var bilder = Number(q.get('bilder') || 0);
   for (var b = 0; b < bilder; b++) R.zeichne(s, 100, 2);

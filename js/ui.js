@@ -89,6 +89,11 @@
       case 'werft-zu':
         tippZeigen(null);
         break;
+      case 'zoom':
+        if (!iso()) break;
+        if (d.wert === 'ganz') WT.RenderIso.kamera.ganz(); else WT.RenderIso.kamera.zoomen(d.wert === 'rein' ? 1.5 : 1 / 1.5);
+        kameraGeaendert();
+        break;
       case 'ansicht':
         tippZeigen(null);
         M.einstellungSetzen('ansicht', WT.Render.modus(WT.Render.modus() === 'iso' ? 'seite' : 'iso'));
@@ -557,6 +562,8 @@
     if (!box || !WT.Render.ansicht) return;
     var iso = WT.Render.modus() === 'iso';
     box.classList.remove('versteckt');
+    var kamera = document.getElementById('kamera');
+    if (kamera) kamera.classList.toggle('versteckt', !iso);
     var html = '<button data-aktion="ansicht" title="Ansicht wechseln (Taste V)">' + (iso ? '🖼 Seitenansicht' : '🧊 Schrägansicht') +
       '<small>' + (iso ? 'Halle im Querschnitt' : 'Werft von oben') + '</small></button>';
     if (!iso && s.docks.length > 1) html += s.docks.map(function (d, i) {
@@ -579,18 +586,85 @@
       var p = WT.Render.punkt(ev);
       return WT.RenderIso.treffer(p.x, p.y);
     }
+    var zug = null;   // Ziehen mit gedrückter Maustaste: { x, y, bewegt }
+    cv.addEventListener('mousedown', function (ev) { if (ev.button === 0) zug = { x: ev.clientX, y: ev.clientY, bewegt: false }; });
+    window.addEventListener('mouseup', function () { if (zug) setTimeout(function () { zug = null; }, 0); });
     cv.addEventListener('mousemove', function (ev) {
+      if (zug && (ev.buttons & 1) && iso()) {
+        if (zug.bewegt || Math.abs(ev.clientX - zug.x) + Math.abs(ev.clientY - zug.y) > 5) {
+          if (!zug.bewegt) tippZeigen(null);
+          zug.bewegt = true;
+          verschieben(zug.x, zug.y, ev.clientX, ev.clientY);
+          zug.x = ev.clientX; zug.y = ev.clientY;
+          cv.style.cursor = 'grabbing';
+          return;
+        }
+      }
       var id = bereich(ev);
-      cv.style.cursor = id ? 'pointer' : '';
+      cv.style.cursor = id ? 'pointer' : (iso() && WT.RenderIso.kamera.zoom() > 1.01 ? 'grab' : '');
       if (tipp && tipp.fest) return;
       tippZeigen(id ? { id: id, x: ev.clientX, y: ev.clientY, fest: false } : null);
     });
     cv.addEventListener('mouseleave', function () { if (!tipp || !tipp.fest) tippZeigen(null); });
     cv.addEventListener('click', function (ev) {
+      if (zug && zug.bewegt) return;   // war Verschieben, kein Klick
       var id = bereich(ev);
       tippZeigen(id ? { id: id, x: ev.clientX, y: ev.clientY, fest: true } : null);
     });
+    // Mausrad zoomt an der Mausposition, Doppelklick fährt zum Gebäude
+    cv.addEventListener('wheel', function (ev) {
+      if (!iso()) return;
+      ev.preventDefault();
+      var p = WT.Render.punkt(ev);
+      WT.RenderIso.kamera.zoomen(ev.deltaY < 0 ? 1.25 : 0.8, p.x, p.y);
+      kameraGeaendert();
+    }, { passive: false });
+    cv.addEventListener('dblclick', function (ev) {
+      if (!iso()) return;
+      var id = bereich(ev), p = WT.Render.punkt(ev);
+      if (id) WT.RenderIso.kamera.fokus(id); else WT.RenderIso.kamera.zoomen(2, p.x, p.y);
+      kameraGeaendert();
+    });
+    // Touch: ein Finger verschiebt (nur vergrößert), zwei Finger zoomen und verschieben
+    var finger = null;
+    function fingerStand(ev) {
+      var t = ev.touches, a = t[0], b = t[1] || t[0];
+      return { n: t.length, x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) };
+    }
+    cv.addEventListener('touchstart', function (ev) { if (iso()) finger = fingerStand(ev); }, { passive: true });
+    cv.addEventListener('touchmove', function (ev) {
+      if (!finger || !iso()) return;
+      var neu = fingerStand(ev);
+      if (neu.n !== finger.n) { finger = neu; return; }
+      if (neu.n === 1 && WT.RenderIso.kamera.zoom() <= 1.01) return;   // ungezoomt scrollt ein Finger die Seite
+      ev.preventDefault();
+      if (neu.n === 2 && finger.d > 0) {
+        var p = WT.Render.punkt({ clientX: neu.x, clientY: neu.y });
+        WT.RenderIso.kamera.zoomen(neu.d / finger.d, p.x, p.y);
+      }
+      verschieben(finger.x, finger.y, neu.x, neu.y);
+      finger = neu;
+      tippZeigen(null);
+    }, { passive: false });
+    cv.addEventListener('touchend', function (ev) { finger = ev.touches.length ? fingerStand(ev) : null; kameraGeaendert(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && tipp) tippZeigen(null); });
+    // Knöpfe + / − / Gesamtansicht unten rechts im Werftbild
+    var knoepfe = document.createElement('div');
+    knoepfe.id = 'kamera';
+    knoepfe.innerHTML = '<button data-aktion="zoom" data-wert="rein" title="Vergrößern (Taste +, Mausrad)">+</button>' +
+      '<button data-aktion="zoom" data-wert="raus" title="Verkleinern (Taste −)">−</button>' +
+      '<button data-aktion="zoom" data-wert="ganz" title="Ganze Werft (Taste 0)">⤢</button>';
+    $('buehne').appendChild(knoepfe);
+  }
+  function iso() { return WT.RenderIso && WT.Render.modus() === 'iso'; }
+  // Bildschirmbewegung (CSS-Pixel) in Bildpunkte umrechnen und die Kamera mitnehmen
+  function verschieben(x0, y0, x1, y1) {
+    var a = WT.Render.punkt({ clientX: x0, clientY: y0 }), b = WT.Render.punkt({ clientX: x1, clientY: y1 });
+    WT.RenderIso.kamera.schieben(b.x - a.x, b.y - a.y);
+  }
+  // Ungezoomt darf ein Finger die Seite scrollen, gezoomt verschiebt er das Bild
+  function kameraGeaendert() {
+    $('werft').style.touchAction = iso() && WT.RenderIso.kamera.zoom() > 1.01 ? 'none' : 'pan-y';
   }
 
   function tippZeigen(neu) {
@@ -625,11 +699,14 @@
     return '<div>' + D.schiffe[p.typ].name + ' <b>„' + esc(p.name) + '"</b><br><span class="klein">' + esc(D.phasen[p.phase]) +
       (phasenAnteil(p) < 1 ? ' · ' + prozent(phasenAnteil(p)) + ' %' : '') + ' · Frist ' + (rest >= 0 ? 'noch ' + rest + ' Wo.' : Math.abs(rest) + ' Wo. drüber') + '</span></div>';
   }
-  function personalZeile(s, g) {
-    return '<div class="zeile"><span>' + D.gewerke[g].icon + ' ' + D.gewerke[g].name + '</span><span class="klein">Stamm</span>' + zaehler(s, g, 'stamm') +
-      '<span class="klein">Leih</span>' + zaehler(s, g, 'leih') + '</div>';
+  // Personal als kleine Tabelle: je Gewerk eine Zeile, Stamm und Leih in festen Spalten
+  function personalTabelle(s, gewerke) {
+    return '<div class="personal-tabelle"><span></span><span class="klein">Stamm</span><span class="klein">Leih</span>' +
+      gewerke.map(function (g) {
+        return '<span>' + D.gewerke[g].icon + ' ' + D.gewerke[g].name + '</span>' + zaehler(s, g, 'stamm') + zaehler(s, g, 'leih');
+      }).join('') + '</div>';
   }
-  function tempoZeile(s, p) { return '<div class="zeile"><span class="klein">Tempo „' + esc(p.name) + '":</span>' + tempoKnoepfe(s, p) + '</div>'; }
+  function tempoZeile(s, p) { return '<div><div class="klein">Tempo „' + esc(p.name) + '":</div><div class="zeile">' + tempoKnoepfe(s, p) + '</div></div>'; }
 
   // Was zeigt das Fenster zu einem Bereich? { titel, text, knoepfe }
   function werftInfo(s, id) {
@@ -651,7 +728,7 @@
         var f = inPhase(['paneele', 'sektionen', 'bloecke']);
         return { titel: '🏭 Fertigungshalle', text: (f.map(function (p) { return schiffZeile(s, p); }).join('') || '<div>Gerade nichts in Arbeit.</div>') +
           '<div class="klein">Hier entstehen Paneele, Sektionen und Blöcke.</div>',
-          knoepfe: personalZeile(s, 'stahl') + personalZeile(s, 'elektro') + f.map(function (p) { return tempoZeile(s, p); }).join('') };
+          knoepfe: personalTabelle(s, ['stahl', 'elektro']) + f.map(function (p) { return tempoZeile(s, p); }).join('') };
       case 'stahllager':
         var offen = [];
         s.projekte.forEach(function (p) { Object.keys(p.material).forEach(function (m) { if (!p.material[m].da) offen.push(D.material[m].name + ' für „' + esc(p.name) + '": ' + kw(p.material[m].ankunft)); }); });
@@ -664,14 +741,14 @@
         var warte = WT.Render.intern.stapelWarte().filter(function (w) { return w.dock === nr; })[0], wp = warte && L.projekt(s, warte.id);
         return { titel: '⚓ Dockhalle ' + (nr + 1),
           text: p ? schiffZeile(s, p) : (wp ? '<div><b>„' + esc(wp.name) + '"</b> ist fertig und wartet aufs Ausdocken.</div>' : '<div>Leer, bereit für das nächste Schiff.</div>'),
-          knoepfe: p ? personalZeile(s, 'stahl') + tempoZeile(s, p) : '' };
+          knoepfe: p ? personalTabelle(s, ['stahl']) + tempoZeile(s, p) : '' };
       case 'bauplatz':
         return { titel: '🏗️ Erweiterungsfläche', text: '<div class="klein">Hier ist Platz für eine zweite, größere Dockhalle.</div>',
           knoepfe: '<div class="angebot ausbau">' + ausbauEintrag(s, 'dockhalle2') + '</div>' };
       case 'pier':
         var am = inPhase(['ausruestung', 'nachbesserung', 'ueberfuehrung']);
         return { titel: '🏗 Ausrüstungspier', text: am.map(function (p) { return schiffZeile(s, p); }).join('') || '<div>Kein Schiff am Pier.</div>',
-          knoepfe: L.AUSRUESTUNG.map(function (g) { return personalZeile(s, g); }).join('') };
+          knoepfe: personalTabelle(s, L.AUSRUESTUNG) };
       case 'schiff':
         var sp = L.projekt(s, nr);
         if (!sp) return null;
