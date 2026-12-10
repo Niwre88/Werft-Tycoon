@@ -38,6 +38,32 @@
     else einst[teile[0]] = wert;
     try { localStorage.setItem(EINSTELLUNGEN, JSON.stringify(einst)); } catch (e) { /* egal */ }
     if (WT.Sound) WT.Sound.einstellen(einst);
+    stoerfallSchalter();
+  }
+
+  /* Störfälle: die Logik legt sie an, hier läuft die Uhr (echte Zeit, steht bei Pause) */
+  var stoerRest = null;
+  function stoerfallSchalter() {
+    if (!stand) return;
+    stand.stoerfaelleAus = !einst.stoerfaelle;
+    if (stand.stoerfaelleAus) stand.stoerfall = null;   // abgeschaltet: offener Störfall verschwindet ohne Folgen
+  }
+  function stoerfallUhr(dt, halt) {
+    if (!stand.stoerfall) { stoerRest = null; WT.UI.stoerfallAnzeigen(null); return; }
+    var frist = D.stoerfall.frist * 1000;
+    if (stoerRest == null) stoerRest = frist;
+    if (!halt) stoerRest -= Math.min(dt, 250);
+    if (stoerRest <= 0) {
+      stoerRest = null;
+      aktion(function (s) { return L.stoerfallLoesen(s, false); });
+      return;
+    }
+    WT.UI.stoerfallAnzeigen(L.stoerfallAnzeige(stand), stoerRest / frist);
+  }
+  function stoerfallBeheben() {
+    if (!stand.stoerfall || stand.entscheidung) return;
+    stoerRest = null;
+    aktion(function (s) { return L.stoerfallLoesen(s, true); });
   }
 
   function klang(name) { if (WT.Sound) WT.Sound.spiele(name); }
@@ -60,7 +86,7 @@
   }
 
   function pausiert() {
-    return tempo === 0 || !!stand.entscheidung || stand.status !== 'laeuft' || WT.UI.modalOffen();
+    return tempo === 0 || !!stand.entscheidung || stand.status !== 'laeuft' || WT.UI.modalOffen() || WT.Emsfahrt.offen();
   }
 
   // Jede Spieleraktion läuft hier durch: Logik ausführen, speichern, Anzeige neu.
@@ -97,6 +123,8 @@
     toastZeit = setTimeout(function () { el.classList.remove('sichtbar'); }, 3500);
   }
 
+  // Ruhige Woche: nichts anzunehmen, also darf die Zeit etwas schneller laufen (nicht bei 4×)
+  function eiltGerade() { return einst.eilen && tempo > 0 && tempo < 4 && !annehmbar(stand); }
   function annehmbar(s) { return s.angebote.some(function (a) { return L.kannAnnehmen(s, a.typ); }); }
 
   function autoPause(art, grundText) {
@@ -122,6 +150,24 @@
       if (sig.typ === 'phaseFertig') { if (einst.pause.phase) autoPause('phase'); else if (p) toast(D.phasen[sig.phase] + ' der „' + p.name + '" fertig.'); }
       if (sig.typ === 'standortFertig') { klang('kasse'); toast('Standortauftrag fertig: Geld ist da.'); }
       if (sig.typ === 'ausbau') { klang('gut'); autoPause('ausbau', D.ausbau[sig.id].name + ' ist fertig.'); }
+      if (sig.typ === 'emsFahrt' && p) emsfahrtStarten(p);
+      if (sig.typ === 'stoerfallNeu') klang('warnung');
+      if (sig.typ === 'stoerfall') { klang(sig.behoben ? 'gut' : 'schlecht'); toast(sig.text); }
+      if (sig.typ === 'ziel') { klang('gut'); toast('Werftziel erreicht: ' + sig.text + ' (' + sig.belohnung + ')'); }
+    });
+  }
+
+  // Minispiel „Selbst ans Steuer“: das Ergebnis geht zurück in die Logik, der Text erscheint am Ende der Fahrt
+  function emsfahrtStarten(p) {
+    if (!p.emsFahrt || WT.Emsfahrt.offen()) return;
+    WT.Emsfahrt.starten(p.emsFahrt, function (ergebnis) {
+      var text = '';
+      aktion(function (s) {
+        var sig = L.emsGefahren(s, p.id, ergebnis);
+        sig.forEach(function (x) { if (x.typ === 'emsText') text = x.text; });
+        return sig;
+      });
+      return text;
     });
   }
 
@@ -151,6 +197,7 @@
   function neustart(sofort) {
     if (stand.status === 'laeuft' && sofort !== true) { WT.UI.neustartFragen(); return; }
     stand = L.neuesSpiel(null, einst.stufe);
+    stoerfallSchalter();
     sammler = 0;
     pauseGrund = '';   // alten Pausentext nicht ins neue Spiel mitnehmen
     WT.UI.tempoAnzeigen(tempo, pausiert(), pauseGrund);
@@ -163,7 +210,7 @@
     zuletzt = jetzt;
     var halt = pausiert() || WT.Render.blockiert();
     if (!halt) {
-      sammler += Math.min(dt, 250) * tempo;
+      sammler += Math.min(dt, 250) * tempo * (eiltGerade() ? D.zeit.eilFaktor : 1);
       if (sammler >= D.zeit.wocheMs) {
         sammler -= D.zeit.wocheMs;
         var maxId = 0;
@@ -176,7 +223,8 @@
         WT.UI.aktualisieren(stand);
       }
     }
-    WT.UI.tempoAnzeigen(tempo, pausiert(), pauseGrund);
+    WT.UI.tempoAnzeigen(tempo, pausiert(), pauseGrund, !halt && eiltGerade());
+    stoerfallUhr(dt, halt);
     WT.Render.zeichne(stand, dt, halt ? 0 : tempo);
     window.requestAnimationFrame(bild);
   }
@@ -185,9 +233,11 @@
     einst = einstellungenLaden();
     if (WT.Sound) WT.Sound.einstellen(einst);
     stand = laden() || L.neuesSpiel();
+    stoerfallSchalter();
     WT.UI.init();
     WT.Render.init(document.getElementById('werft'));
     WT.Render.modus(einst.ansicht);
+    stand.projekte.forEach(function (p) { if (p.emsFahrt) emsfahrtStarten(p); });   // Seite mitten in der Fahrt neu geladen
 
     document.querySelectorAll('[data-tempo]').forEach(function (b) {
       b.addEventListener('click', function () { tempoSetzen(Number(b.dataset.tempo)); });
@@ -214,7 +264,7 @@
   WT.Main = {
     aktion: aktion, stand: function () { return stand; }, neustart: neustart, tempo: function () { return tempo; },
     weiter: function () { tempoSetzen(vorPause); },
-    einstellungen: function () { return einst; }, einstellungSetzen: einstellungSetzen
+    einstellungen: function () { return einst; }, einstellungSetzen: einstellungSetzen, stoerfallBeheben: stoerfallBeheben
   };
   window.addEventListener('DOMContentLoaded', start);
 })(typeof window !== 'undefined' ? window : globalThis);

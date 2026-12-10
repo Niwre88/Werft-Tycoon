@@ -27,6 +27,8 @@
         signale = signale.concat(L.entscheiden(s, Math.min(opts.option || 0, anzahl - 1)));
       }
     }
+    // Störfälle: der Bot reagiert meistens rechtzeitig (opts.klickt = Anteil, Standard 0,7)
+    if (s.stoerfall) signale = signale.concat(L.stoerfallLoesen(s, (s.woche * 7 % 10) / 10 < (opts.klickt != null ? opts.klickt : 0.7)));
     var passend = s.angebote.filter(function (a) { return (!opts.typ || a.typ === opts.typ) && L.kannAnnehmen(s, a.typ); });
     // Vorsichtig: nur so viele Schiffe vor dem Ausdocken wie Docks (opts.vorbau = auch das nächste schon vorfertigen)
     var vorAusdocken = s.projekte.filter(function (p) { return p.phase === 'planung' || L.ablaufIndex(p.phase) >= 0; }).length;

@@ -160,6 +160,38 @@ table.personal td { padding: 4px; border-top: 1px solid var(--linie); }
 #log li.entscheidung { color: #ffe3a0; }
 #log li.flavor { color: var(--leise); font-style: italic; }
 
+/* Störfall-Hinweis unten im Werftbild */
+#stoerfall { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); max-width: 94%; z-index: 3;
+  display: flex; align-items: center; gap: 10px; padding: 6px 10px 10px; border-radius: 8px;
+  background: rgba(60,14,8,0.9); border: 1px solid #ff6a4a; color: #ffd9cf; animation: stoerBlink 1s ease-in-out infinite alternate; }
+#stoerfall.versteckt { display: none; }
+#stoerfall b { font-size: 13px; }
+#stoerfall button { white-space: nowrap; }
+#stoerfall .uhr { position: absolute; left: 8px; right: 8px; bottom: 4px; height: 3px; background: rgba(255,255,255,0.15); border-radius: 2px; }
+#stoerfall .uhr i { display: block; height: 100%; background: #ffcf3a; border-radius: 2px; }
+@keyframes stoerBlink { to { box-shadow: 0 0 18px rgba(255,90,60,0.7); } }
+@media (prefers-reduced-motion: reduce) { #stoerfall { animation: none; } }
+
+/* Werftziele oben in der Auftragsspalte */
+#ziele ul { list-style: none; margin: 0 0 10px; padding: 6px 10px; border: 1px solid var(--linie); border-left: 4px solid var(--gelb); border-radius: 6px; background: rgba(242,185,39,0.06); }
+#ziele li { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; font-size: 12.5px; }
+#ziele li::before { content: '○'; color: var(--gelb); }
+#ziele .ziel-text { flex: 1; }
+#ziele .ziel-stand { font-family: var(--zahl); color: var(--leise); }
+#ziele .ziel-lohn { font-family: var(--zahl); color: #9fe3b0; white-space: nowrap; }
+[data-tempo].eilt::after { content: ' »'; color: var(--gelb); }
+
+/* Minispiel Emsfahrt: ganzer Bildschirm über allem */
+#emsfahrt { position: fixed; inset: 0; z-index: 30; background: #2f6f96; touch-action: none; user-select: none; }
+#emsfahrt canvas { width: 100%; height: 100%; display: block; }
+#emsfahrt .ems-knoepfe { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 14px; pointer-events: none; }
+#emsfahrt .ems-knoepfe button { pointer-events: auto; }
+#emsfahrt [data-ems=links], #emsfahrt [data-ems=rechts] { width: 84px; height: 84px; font-size: 30px; border-radius: 50%; background: rgba(10,15,20,0.55); border: 2px solid rgba(255,255,255,0.35); color: #fff; }
+#emsfahrt .ems-ende { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, 90vw); background: var(--flaeche); border: 1px solid var(--linie); border-top: 6px solid var(--gelb); border-radius: 10px; padding: 18px 22px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
+#emsfahrt .ems-ende h2 { margin: 0 0 8px; font-size: 20px; }
+#emsfahrt .ems-ende p { margin: 0 0 14px; }
+#emsfahrt .versteckt { display: none; }
+
 /* Entscheidungsfenster */
 #modal { position: fixed; inset: 0; background: rgba(5,9,13,0.72); display: flex; align-items: center; justify-content: center; z-index: 10; }
 #modal.versteckt { display: none; }

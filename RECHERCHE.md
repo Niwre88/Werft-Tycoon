@@ -74,6 +74,9 @@ Quellen: [B] https://www.nlwkn.niedersachsen.de/download/25375/Infobroschuere_zu
 - Ohne Stau gibt eine Naturschutz-Übersicht rund 7,5 m (Sommer) und 8,5 m (Winter) Tiefgang an. Quellen widersprechen sich hier → im Spiel vereinfacht. [NA]
 - Die Friesenbrücke bei Weener ist eine Eisenbahnbrücke über die Ems, für die Werftschiffe muss sie geöffnet werden. Eine neue Hub-Drehbrücke ist im Bau. [FB] [DB]
 - *(Zusammenfassung, ungeprüft)* Überführung meist rückwärts, Ponton am Bug seit 2013. [W]
+- **Minispiel (Spielwerte, erfunden):** Rinnenbreite, Durchfahrtsbreiten von Schleuse, Brücke und Sperrwerk, Schiffsmaße,
+  Fahrtdauer und Kurven sind ausgedacht. Echt ist nur die Reihenfolge Papenburg → Friesenbrücke (Weener) → Sperrwerk (Gandersum).
+  Tonnenfarben (grün links, rot rechts auf dem Weg zur See) nach dem üblichen Lateralsystem Region A, *ungeprüft*.
 - **Im Spiel vereinfacht (Spielwerte):** Ohne Stau bis 7,3 m (Spielwert), kleiner Stau bis 8,0 m ganzjährig,
   großer Stau bis 8,5 m nur im Herbst/Winter. Jeder Stau verbraucht 12 h vom Jahresbudget 104 h. Starker Wind verschiebt.
 

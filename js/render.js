@@ -1409,7 +1409,7 @@
 
   function blockiert() { return !!stapellauf; }
 
-  WT.Render = { init: init, zeichne: zeichne, signale: signale, blockiert: blockiert, groesse: groesse,
+  WT.Render = { init: init, zeichne: zeichne, tageszeit: tageszeit, signale: signale, blockiert: blockiert, groesse: groesse,
     halleZeigen: halleZeigen, ansicht: function () { return ansicht; },
     // Mausposition in Bild-Koordinaten (wie beim Zeichnen)
     punkt: function (ev) { var r = cv.getBoundingClientRect(); return { x: LI + (ev.clientX - r.left) / r.width * W, y: (ev.clientY - r.top) / r.height * H }; },

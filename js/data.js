@@ -13,6 +13,7 @@
 
     zeit: {
       wocheMs: 4500,          // so lange dauert eine Spielwoche bei 1x
+      eilFaktor: 1.6,         // ruhige Wochen (keine Anfrage annehmbar) laufen bei 1× und 2× so viel schneller
       startJahr: 2027
     },
 
@@ -24,6 +25,10 @@
       ton: true,
       geraeusche: true,       // leise Werftgeräusche: Schweißen, Möwen
       lautstaerke: 0.6,
+      musik: true,            // Hintergrundmusik (js/musik.js), braucht „ton“
+      musikLaut: 0.5,
+      eilen: true,            // ruhige Wochen schneller laufen lassen (zeit.eilFaktor)
+      stoerfaelle: true,      // Störfälle im Werftbild (stoerfall), die man anklicken muss
       pause: {
         ablieferung: true,
         ausdocken: true,
@@ -365,9 +370,72 @@
       warten: 20000,                  // je Woche Wartebereitschaft
       risiko: { grund: 0.03, ohneWasser: 0.55, wetter: { sonnig: 0, wolkig: 0.02, regen: 0.06, nebel: 0.18, schnee: 0.12, sturm: 0.5 } },
       schadenAnteil: 0.03,            // Reparatur nach Grundberührung, Anteil am Preis
-      schadenWochen: 2
+      schadenWochen: 2,
+      // Minispiel „Selbst ans Steuer“ (js/emsfahrt.js). Alle Maße sind Spielwerte, keine echten Daten.
+      fahrt: {
+        dauer: 55,                    // Sekunden von Papenburg bis zum Sperrwerk
+        rinne: 100,                   // Breite der tiefen Fahrrinne in Metern (mit genug Wasser)
+        ohneWasser: 0.72,             // ohne nötigen Aufstau ist die nutzbare Rinne schmaler
+        engstellen: { schleuse: 70, bruecke: 80, sperrwerk: 90 },   // Durchfahrtsbreiten in Metern
+        schiffe: {                    // Breite und Länge in Metern (Spielwerte)
+          tiertransporter: [20, 110], faehre: [27, 160], gastanker: [30, 175], kreuzfahrtschiff: [40, 280]
+        },
+        wind: { sonnig: 0.15, wolkig: 0.3, regen: 0.45, nebel: 0.2, schnee: 0.5, sturm: 0.8 },
+        sauberRuf: 1,                 // Ruf für eine Fahrt ganz ohne Berührung
+        maxSchaeden: 3                // mehr Grundberührungen werden nicht mehr zusätzlich berechnet
+      }
     },
     zielSchiff: 'kreuzfahrtschiff',   // Sieg nach Ablieferung dieses Typs (ab Etappe 3)
+
+    // Werftziele: kurze Etappen mit Belohnung. Angezeigt werden die ersten offenen (zieleSichtbar).
+    // bedingung.art: abgeliefert, puenktlich, sauberGefahren, besteQualitaet (Schnitt bei Ablieferung),
+    // gleichzeitig (Aufträge in Arbeit), ruf, typ (id = Schiffstyp abgeliefert), ausbau (id = fertiger Ausbau). soll: Zielwert (Standard 1)
+    zieleSichtbar: 3,
+
+    // Störfälle: erscheinen im Werftbild und müssen in „frist“ Sekunden (echte Zeit, ohne Pausen) angeklickt werden.
+    // ort: Gebäude im Bild (fertigung, stahllager, blocklager, kantine, pier, dock = Dockhalle des Schiffs).
+    // phasen: nur, wenn ein Schiff in dieser Phase ist (dann treffen die Folgen dieses Schiff). verpasst: Effekte wie bei Ereignissen.
+    stoerfall: {
+      chance: 0.14,           // je Woche (mal Ereignisfaktor der Schwierigkeit)
+      frist: 9,
+      liste: [
+        { id: 'funken', ort: 'fertigung', phasen: ['paneele', 'sektionen'], titel: 'Funkenflug in der Fertigung',
+          behoben: 'Funkenflug gelöscht, bevor die Abdeckplane Feuer fing.',
+          verpasst: { geld: -30000, mehrarbeit: { aktiv: 0.05 }, text: 'Die Abdeckplane hat gebrannt. Löschen, lüften, aufräumen: Die Fertigung verliert Zeit.' } },
+        { id: 'kran', ort: 'dock', phasen: ['dock'], titel: 'Brückenkran klemmt mit Block am Haken',
+          behoben: 'Kranführerin und Elektriker haben die Bremse gelöst. Der Block hängt wieder ruhig.',
+          verpasst: { geld: -20000, mehrarbeit: { dock: 0.08 }, text: 'Der Block hing eine Schicht lang fest. Die Montage im Dock muss das aufholen.' } },
+        { id: 'helm', ort: 'pier', phasen: ['ausruestung', 'nachbesserung'], titel: 'Jemand steht ohne Helm unter dem Pierkran',
+          behoben: 'Helm auf, Kaffee danach. Keiner hat etwas abbekommen.',
+          verpasst: { geld: -25000, ruf: -1, text: 'Das Amt für Arbeitsschutz war zufällig da. Bußgeld und eine Notiz in der Akte.' } },
+        { id: 'kabel', ort: 'pier', phasen: ['ausruestung'], titel: 'Kabeltrommel rollt auf die Kaikante zu',
+          behoben: 'Trommel gestoppt, Keil drunter. Das Kabel bleibt trocken.',
+          verpasst: { geld: -35000, text: 'Platsch. Die Kabeltrommel liegt im Hafenbecken, neues Kabel ist bestellt.' } },
+        { id: 'lkw', ort: 'stahllager', titel: 'Lkw mit Stahlplatten wartet, keiner lädt ab',
+          behoben: 'Stapler ist da, die Platten liegen im Lager.',
+          verpasst: { geld: -15000, text: 'Der Fahrer hat stundenlang gewartet. Die Spedition berechnet Standgeld.' } },
+        { id: 'stapler', ort: 'blocklager', phasen: ['bloecke'], titel: 'Stapler hat Paletten mit Schweißdraht umgefahren',
+          behoben: 'Paletten wieder aufgestellt, der Draht ist trocken geblieben.',
+          verpasst: { geld: -20000, text: 'Der Schweißdraht lag im Regen und ist hin. Neuer Draht kostet.' } },
+        { id: 'fritteuse', ort: 'kantine', titel: 'In der Kantine qualmt die Fritteuse',
+          behoben: 'Deckel drauf, Fenster auf. Es gibt trotzdem Pommes.',
+          verpasst: { geld: -12000, muede: 8, text: 'Die Kantine bleibt heute zu. Mittag aus der Brotdose, die Laune sinkt.' } }
+      ]
+    },
+    ziele: [
+      { id: 'erstes',     text: 'Das erste Schiff abliefern',                bedingung: { art: 'abgeliefert' },              belohnung: { geld: 150000 } },
+      { id: 'steuer',     text: 'Selbst die Ems hinab, ohne Grundberührung', bedingung: { art: 'sauberGefahren' },           belohnung: { geld: 100000 } },
+      { id: 'stoerung',   text: 'Fünf Störfälle rechtzeitig beheben',        bedingung: { art: 'stoerfaelleBehoben', soll: 5 }, belohnung: { geld: 150000 } },
+      { id: 'puenktlich', text: 'Zwei Schiffe pünktlich abliefern',          bedingung: { art: 'puenktlich', soll: 2 },      belohnung: { ruf: 2 } },
+      { id: 'qualitaet',  text: 'Ein Schiff mit Qualität 80 im Schnitt',     bedingung: { art: 'besteQualitaet', soll: 80 }, belohnung: { ruf: 2 } },
+      { id: 'sozial',     text: 'Das neue Sozialgebäude bauen',              bedingung: { art: 'ausbau', id: 'umkleide' },   belohnung: { ruf: 1 } },
+      { id: 'faehre',     text: 'Eine Fähre abliefern',                      bedingung: { art: 'typ', id: 'faehre' },        belohnung: { geld: 300000 } },
+      { id: 'drei',       text: 'Drei Aufträge gleichzeitig in Arbeit',      bedingung: { art: 'gleichzeitig', soll: 3 },    belohnung: { geld: 250000 } },
+      { id: 'ruf50',      text: 'Ruf 50 erreichen',                          bedingung: { art: 'ruf', soll: 50 },            belohnung: { geld: 400000 } },
+      { id: 'gastanker',  text: 'Einen Gastanker abliefern',                 bedingung: { art: 'typ', id: 'gastanker' },     belohnung: { geld: 500000 } },
+      { id: 'halle2',     text: 'Dockhalle 2 in Betrieb nehmen',             bedingung: { art: 'ausbau', id: 'dockhalle2' }, belohnung: { ruf: 2 } },
+      { id: 'zehn',       text: 'Zehn Schiffe abliefern',                    bedingung: { art: 'abgeliefert', soll: 10 },    belohnung: { geld: 1000000 } }
+    ],
 
     // Alle Kunden erfunden.
     kunden: [
@@ -493,9 +561,11 @@
         titel: 'Emsüberführung der „{schiff}"',
         text: 'Die „{schiff}" ist fertig ausgerüstet und muss die Ems hinab zur Nordsee: rückwärts, mit Schleppern, durch geöffnete Brücken und das Emssperrwerk. Tiefgang {tiefgang} m.\n\n{emsLage}\n\nRisiko einer Grundberührung jetzt: {emsRisiko}.',
         optionen: [
-          { label: 'Jetzt überführen', desc: 'Kosten {emsKosten}. Bei einer Grundberührung wird es teuer und dauert länger.', effekt: { spezial: 'emsJetzt' } },
+          { label: 'Jetzt überführen (Lotsen fahren)', desc: 'Kosten {emsKosten}. Bei einer Grundberührung wird es teuer und dauert länger.', effekt: { spezial: 'emsJetzt' } },
           { label: 'Eine Woche warten', desc: 'Schlepper und Lotsen bleiben in Bereitschaft: {emsWarten}. Vielleicht wird das Wetter besser.', effekt: { spezial: 'emsWarten' } },
-          { label: 'Auf ein passendes Stau-Fenster warten', desc: '{emsFenster}', effekt: { spezial: 'emsFenster' } }
+          { label: 'Auf ein passendes Stau-Fenster warten', desc: '{emsFenster}', effekt: { spezial: 'emsFenster' } },
+          { label: 'Selbst ans Steuer', desc: 'Kosten {emsKosten}. Du lenkst die „{schiff}" mit den Schleppern die Ems hinab. Saubere Fahrt bringt Ruf, jede Grundberührung kostet.',
+            effekt: { spezial: 'emsSteuern' } }
         ]
       },
       {

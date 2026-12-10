@@ -1996,6 +1996,40 @@
     });
   }
 
+  // Störfall: Gebäude rot umranden, darüber ein pulsierendes Warnzeichen (Klickziel, siehe stoerfallTreffer)
+  var stoerZiel = null;
+  function stoerfallZeichnen(s) {
+    stoerZiel = null;
+    var sf = s.stoerfall, zo = sf && zonen.filter(function (z) { return z.id === sf.ort; })[0];
+    if (!zo) return;
+    var puls = 0.5 + 0.5 * Math.sin(Date.now() / 1000 * 7), x = 0, y = Infinity;   // pulsiert auch in der Pause
+    zo.huelle.forEach(function (q) { x += q[0] / zo.huelle.length; y = Math.min(y, q[1]); });
+    var r = I.klemm(12 * kam.zz, 12, 26);
+    y -= r * 1.6 + puls * 4;
+    stoerZiel = { id: zo.id, x: x, y: y, r: r };
+    ctx.save();
+    ctx.beginPath();
+    zo.huelle.forEach(function (q, i) { if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,80,60,' + (0.06 + 0.1 * puls) + ')'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,90,70,0.9)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.shadowColor = '#ff5a3c'; ctx.shadowBlur = 10 + 10 * puls;
+    ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.95, y + r * 0.7); ctx.lineTo(x - r * 0.95, y + r * 0.7); ctx.closePath();
+    ctx.fillStyle = puls > 0.5 ? '#ffcf3a' : '#ff9d2e'; ctx.fill();
+    ctx.shadowBlur = 0; ctx.strokeStyle = '#3a1a10'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#3a1a10'; ctx.font = '900 ' + Math.round(r) + 'px "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('!', x, y + r * 0.15);
+    ctx.restore();
+  }
+  // Klick trifft das Warnzeichen (großzügig) oder das betroffene Gebäude
+  function stoerfallTreffer(x, y) {
+    if (!stoerZiel) return false;
+    var dx = x - stoerZiel.x, dy = y - stoerZiel.y;
+    if (dx * dx + dy * dy < Math.pow(stoerZiel.r * 1.8, 2)) return true;
+    var zo = zonen.filter(function (z) { return z.id === stoerZiel.id; })[0];
+    return !!zo && innen(zo.huelle, x, y);
+  }
+
   /* ---------- Szene --------------------------------------------------------- */
   function szene(s, dt, tempo, z, wetter) {
     I = WT.Render.intern;
@@ -2061,6 +2095,7 @@
     moewen(s, dt);
     nebel(s, z);
     markeZeichnen();
+    stoerfallZeichnen(s);
     beschriftung(liste, s, aus);
   }
 
@@ -2083,7 +2118,7 @@
     }
   }
 
-  WT.RenderIso = { szene: szene, ort: ort, signal: signal, treffer: treffer,
+  WT.RenderIso = { szene: szene, ort: ort, signal: signal, treffer: treffer, stoerfallTreffer: stoerfallTreffer,
     markieren: function (id) { markiert = id; },
     kamera: { zoomen: zoomen, schieben: schieben, fokus: fokus, ganz: ganz, zoom: function () { return kam.zz; } } };
 })(typeof window !== 'undefined' ? window : globalThis);

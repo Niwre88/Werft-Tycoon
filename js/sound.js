@@ -32,6 +32,7 @@
     var d = rauschen.getChannelData(0);
     for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     kulisseSetzen();
+    if (WT.Musik) WT.Musik.start(ac, haupt);
   }
 
   // Raumhall: abklingendes Rauschen als Impulsantwort (zwei Kanäle für Breite)
@@ -139,6 +140,7 @@
       for (var i = 0; i < 7; i++) ton(i % 2 ? 330 : 305, i * 0.07, 0.09, 0.022, 'sawtooth', i % 2 ? 300 : 290);
       ton(310, 0, 0.5, 0.02, 'triangle', 270);
     },
+    schrammen: function () { geraeusch(0, 0.9, 0.35, 'lowpass', 220, 0.5); geraeusch(0.05, 0.7, 0.1, 'bandpass', 900, 0.4); ton(55, 0, 0.8, 0.12, 'sawtooth', 40); },
     moewe: function () { ton(1500, 0, 0.18, 0.05, 'sine', 900); ton(1450, 0.22, 0.2, 0.04, 'sine', 850); }
   };
   // Werftgeräusche (leise, ständig) lassen sich getrennt abschalten
@@ -160,6 +162,7 @@
     an = !!e.ton; geraeusche = !!e.geraeusche; lautstaerke = e.lautstaerke;
     if (haupt) haupt.gain.value = lautstaerke;
     kulisseSetzen();
+    if (WT.Musik) WT.Musik.einstellen(e);
   }
 
   // Erste Berührung schaltet den Ton frei

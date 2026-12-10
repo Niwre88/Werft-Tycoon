@@ -70,7 +70,7 @@
 
   function init() {
     symboleAnlegen();
-    ['w-geld', 'w-kredit', 'w-ruf', 'w-zeit', 'w-wetter', 'projekte', 'angebote', 'personal', 'log', 'modal', 'modal-box', 'pause-hinweis', 'pause-grund', 'leiste'].forEach(function (id) { el[id] = $(id); });
+    ['w-geld', 'w-kredit', 'w-ruf', 'w-zeit', 'w-wetter', 'projekte', 'angebote', 'personal', 'log', 'modal', 'modal-box', 'pause-hinweis', 'pause-grund', 'leiste', 'ziele', 'stoerfall'].forEach(function (id) { el[id] = $(id); });
     // Ein Klick-Verteiler für alle Knöpfe mit data-aktion
     document.body.addEventListener('click', function (ev) {
       var b = ev.target.closest('[data-aktion]');
@@ -168,6 +168,10 @@
         break;
       case 'weiter':
         M.weiter();
+        break;
+      case 'stoerfall':      // Schrägansicht: hinzeigen (anklicken muss man im Bild), Seitenansicht: direkt beheben
+        if (WT.Render.modus() === 'iso' && M.stand().stoerfall) { WT.RenderIso.kamera.fokus(M.stand().stoerfall.ort); kameraGeaendert(); }
+        else M.stoerfallBeheben();
         break;
       case 'einklappen':     // Entscheidung kurz wegklappen, Spiel bleibt pausiert
         eingeklappt = true;
@@ -487,10 +491,15 @@
       '<p class="klein">Gilt ab dem nächsten Neustart. Dieses Spiel läuft auf „' + esc(L.stufe(s).name) + '“.</p>' +
       '<h3>Automatisch pausieren, wenn …</h3><div class="einst">' + pausen + '</div>' +
       '<p class="klein">Bei Entscheidungen hält das Spiel immer an. Wer weniger Pausen einstellt, muss besser aufpassen. Das macht das Spiel schwerer.</p>' +
+      '<h3>Tempo</h3><div class="einst">' +
+      '<label><input type="checkbox" data-einst="eilen"' + (E.eilen ? ' checked' : '') + '>Ruhige Wochen schneller (wenn keine Anfrage annehmbar ist, » am Tempoknopf)</label>' +
+      '<label><input type="checkbox" data-einst="stoerfaelle"' + (E.stoerfaelle ? ' checked' : '') + '>Störfälle im Werftbild (rechtzeitig anklicken, sonst kostet es)</label></div>' +
       '<h3>Ton</h3><div class="einst">' +
       '<label><input type="checkbox" data-einst="ton"' + (E.ton ? ' checked' : '') + '>Töne an (Horn, Kasse, Warnungen)</label>' +
       '<label><input type="checkbox" data-einst="geraeusche"' + (E.geraeusche ? ' checked' : '') + '>Leise Werftgeräusche (Schweißen, Möwen)</label>' +
+      '<label><input type="checkbox" data-einst="musik"' + (E.musik ? ' checked' : '') + '>Musik (Walzer, Arbeitslied, Nachtwache, Krise)</label>' +
       '<label>Lautstärke <input type="range" min="0" max="1" step="0.05" value="' + E.lautstaerke + '" data-einst="lautstaerke"></label>' +
+      '<label>Musik leiser / lauter <input type="range" min="0" max="1" step="0.05" value="' + E.musikLaut + '" data-einst="musikLaut"></label>' +
       '</div>' +
       '<button class="aktiv" data-aktion="hilfe-zu">Fertig</button>';
   }
@@ -704,6 +713,10 @@
     cv.addEventListener('mouseleave', function () { if (!tipp || !tipp.fest) tippZeigen(null); });
     cv.addEventListener('click', function (ev) {
       if (zug && zug.bewegt) return;   // war Verschieben, kein Klick
+      if (iso() && WT.Main.stand().stoerfall) {
+        var q = WT.Render.punkt(ev);
+        if (WT.RenderIso.stoerfallTreffer(q.x, q.y)) { WT.Main.stoerfallBeheben(); return; }
+      }
       var id = bereich(ev);
       tippZeigen(id ? { id: id, x: ev.clientX, y: ev.clientY, fest: true } : null);
     });
@@ -860,15 +873,46 @@
     angebote(s);
     personal(s);
     logbuch(s);
+    zieleZeigen(s);
     modal(s);
     if (tipp) tippZeigen(tipp);
   }
 
+  function zieleZeigen(s) {
+    var html = L.zieleAnzeige(s).map(function (z) {
+      return '<li><span class="ziel-text">' + esc(z.text) + '</span>' + (z.soll > 1 ? '<span class="ziel-stand">' + z.ist + ' / ' + z.soll + '</span>' : '') +
+        '<span class="ziel-lohn">' + esc(z.belohnung) + '</span></li>';
+    }).join('');
+    html = html ? '<ul>' + html + '</ul>' : '<p class="klein">Alle Werftziele erreicht. Hut ab!</p>';
+    if (el.ziele.innerHTML !== html) el.ziele.innerHTML = html;
+  }
+
+  // Hinweisleiste zum Störfall, läuft jedes Bild: nur Breite der Uhr ändern, Text nur bei Wechsel
+  var stoerVorher = '';
+  function stoerfallAnzeigen(info, anteil) {
+    var box = el.stoerfall, schluessel = info ? info.titel + WT.Render.modus() : '';
+    if (schluessel !== stoerVorher) {
+      stoerVorher = schluessel;
+      box.classList.toggle('versteckt', !info);
+      if (info) {
+        box.querySelector('b').textContent = info.titel + '!';
+        box.querySelector('button').textContent = WT.Render.modus() === 'iso' ? 'Wo? Zeigen' : 'Eingreifen';
+        box.title = WT.Render.modus() === 'iso' ? 'Klick im Werftbild auf das blinkende Warnzeichen oder das Gebäude.' : '';
+      }
+    }
+    if (info) box.querySelector('.uhr i').style.width = Math.round(anteil * 100) + '%';
+  }
+
   var tempoVorher = null;
-  function tempoAnzeigen(tempo, pausiert, grund) {   // läuft jedes Bild: Knöpfe nur bei Änderung anfassen
-    if (tempo !== tempoVorher) {
-      tempoVorher = tempo;
-      document.querySelectorAll('[data-tempo]').forEach(function (b) { b.classList.toggle('aktiv', Number(b.dataset.tempo) === tempo); });
+  function tempoAnzeigen(tempo, pausiert, grund, eilt) {   // läuft jedes Bild: Knöpfe nur bei Änderung anfassen
+    var schluessel = tempo + (eilt ? '+' : '');
+    if (schluessel !== tempoVorher) {
+      tempoVorher = schluessel;
+      document.querySelectorAll('[data-tempo]').forEach(function (b) {
+        var an = Number(b.dataset.tempo) === tempo;
+        b.classList.toggle('aktiv', an);
+        b.classList.toggle('eilt', an && !!eilt);
+      });
     }
     var s = WT.Main.stand(), entscheidung = !!(s && s.entscheidung);
     var text = entscheidung ? (eingeklappt ? 'Entscheidung offen, unten wieder öffnen' : '') : (grund || '');
@@ -882,5 +926,5 @@
   function hilfeZeigen() { hilfeOffen = true; modalSchluessel = null; aktualisieren(WT.Main.stand()); }
   function modalOffen() { return !el.modal.classList.contains('versteckt'); }
 
-  WT.UI = { init: init, aktualisieren: aktualisieren, tempoAnzeigen: tempoAnzeigen, hilfeZeigen: hilfeZeigen, neustartFragen: neustartFragen, einstellungenZeigen: einstellungenZeigen, modalOffen: modalOffen };
+  WT.UI = { init: init, aktualisieren: aktualisieren, tempoAnzeigen: tempoAnzeigen, stoerfallAnzeigen: stoerfallAnzeigen, hilfeZeigen: hilfeZeigen, neustartFragen: neustartFragen, einstellungenZeigen: einstellungenZeigen, modalOffen: modalOffen };
 })(typeof window !== 'undefined' ? window : globalThis);

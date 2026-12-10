@@ -34,11 +34,13 @@
         <button data-tempo="2" title="Schnell (Taste 2)"><svg class="sym"><use href="#s-vor"/></svg> 2×</button>
         <button data-tempo="4" title="Sehr schnell (Taste 4)"><svg class="sym"><use href="#s-vorvor"/></svg> 4×</button>
       </div>
+      <div id="stoerfall" class="versteckt"><b></b><button data-aktion="stoerfall"></button><i class="uhr"><i></i></i></div>
       <div id="pause-hinweis"><b>PAUSE</b><span id="pause-grund"></span><button id="b-weiter" data-aktion="weiter"><svg class="sym"><use href="#s-play"/></svg> Weiter</button></div>
     </div>
     <section id="panels">
       <div class="panel">
         <h2>Aufträge &amp; Bau</h2>
+        <div id="ziele" title="Werftziele: kurze Etappen mit Belohnung"></div>
         <div id="projekte"></div>
         <h3>Anfragen</h3>
         <div id="angebote"></div>
@@ -60,9 +62,11 @@
   <!-- Reihenfolge wichtig: erst Werte, dann Logik, dann Anzeige. Keine Module, damit es per Doppelklick läuft. -->
   <script src="js/data.js"></script>
   <script src="js/sound.js"></script>
+  <script src="js/musik.js"></script>
   <script src="js/logic.js"></script>
   <script src="js/render.js"></script>
   <script src="js/render-iso.js"></script>
+  <script src="js/emsfahrt.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
 </body>
