@@ -181,7 +181,7 @@
         text: 'Günstig. Pünktlichkeit gilt dort als Gerücht.' },
       { id: 'solide',  name: 'Hanse Solide GmbH',      preis: 1.0, verzugChance: 0.18, verzug: [1, 3], qualitaet: 0,   mangelChance: 0.08,
         text: 'Ordentlich. Meistens.' },
-      { id: 'premium', name: 'Nordlicht Präzisionswerke AG', preis: 1.3, verzugChance: 0.04, verzug: [1, 1], qualitaet: 5, mangelChance: 0,
+      { id: 'premium', name: 'Nordlicht Präzisionswerke AG', preis: 1.1, verzugChance: 0.04, verzug: [1, 1], qualitaet: 5, mangelChance: 0,
         festpreis: true, text: 'Teuer und pünktlich. Liefert zum Festpreis.' }
     ],
     expressAnteil: 0.4,       // Expresslieferung kostet diesen Anteil zusätzlich

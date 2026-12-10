@@ -129,9 +129,13 @@
     window.addEventListener('resize', groesse);
   }
 
+  // Höchstens so viele Bildpunkte wie ein scharfes 2560er-Bild. Auf 4K-Schirmen mit Skalierung wäre
+  // es sonst ein Vielfaches, und Szene plus Zwischenbilder kosten entsprechend mehr Zeit und Speicher.
+  var MAX_PIXEL = 4200000;
   function groesse() {
-    var dpr = window.devicePixelRatio || 1;
     var breite = cv.clientWidth || BASIS, hoehe = cv.clientHeight || Math.round(breite * H / BASIS);
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (breite * hoehe * dpr * dpr > MAX_PIXEL) dpr = Math.sqrt(MAX_PIXEL / (breite * hoehe));
     // Sichtbare Breite: so breit wie das Fenster es verlangt, höchstens 2,2-fach
     W = Math.round(Math.min(BASIS * 2.2, Math.max(BASIS, H * breite / hoehe)));
     LI = -Math.round((W - BASIS) / 2);

@@ -57,6 +57,7 @@ function pruefe(s, saat) {
   ['leicht', 'normal', 'schwer'].forEach(function (stufe) {
     for (var saat = 1; saat <= n; saat++) {
       var s = L.neuesSpiel(saat, stufe);
+      festSeit = {};   // jedes Spiel neu zählen, sonst verwechselt der Check Schiffe gleicher Nummer aus dem vorigen Spiel
       s.passivTest = art[0] !== 'bedarf';   // feste Mannschaft: lange Wartezeiten sind dort gewollt
       spiele++;
       for (var i = 0; i < wochen && s.status === 'laeuft'; i++) {

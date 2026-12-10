@@ -333,3 +333,10 @@ button:focus-visible { outline: 2px solid var(--gelb); outline-offset: 1px; }
 .sprung.minus { color: var(--schlecht); }
 @keyframes sprung { from { opacity: 0; margin-top: 6px; } 15% { opacity: 1; margin-top: 0; } 70% { opacity: 1; } to { opacity: 0; margin-top: -14px; } }
 @media (prefers-reduced-motion: reduce) { .sprung, .wert.blitz-plus, .wert.blitz-minus, #modal .box { animation: none; } }
+
+/* Handy: Pause-Hinweis rechts oben statt über dem Ansichts-Knopf, Kopfkacheln ohne Umbruch-Salat */
+@media (max-width: 700px) {
+  #pause-hinweis { left: auto; right: 4px; transform: none; max-width: 52%; }
+  .wert .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 9px; }
+  .wert small { display: block; margin-left: 0; }
+}

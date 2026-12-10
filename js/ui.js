@@ -864,8 +864,12 @@
     if (tipp) tippZeigen(tipp);
   }
 
-  function tempoAnzeigen(tempo, pausiert, grund) {
-    document.querySelectorAll('[data-tempo]').forEach(function (b) { b.classList.toggle('aktiv', Number(b.dataset.tempo) === tempo); });
+  var tempoVorher = null;
+  function tempoAnzeigen(tempo, pausiert, grund) {   // läuft jedes Bild: Knöpfe nur bei Änderung anfassen
+    if (tempo !== tempoVorher) {
+      tempoVorher = tempo;
+      document.querySelectorAll('[data-tempo]').forEach(function (b) { b.classList.toggle('aktiv', Number(b.dataset.tempo) === tempo); });
+    }
     var s = WT.Main.stand(), entscheidung = !!(s && s.entscheidung);
     var text = entscheidung ? (eingeklappt ? 'Entscheidung offen, unten wieder öffnen' : '') : (grund || '');
     el['pause-hinweis'].classList.toggle('an', pausiert);
