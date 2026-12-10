@@ -4,7 +4,7 @@ Ein Browserspiel auf Deutsch: Du leitest eine Werft an der Ems in Papenburg und 
 vom Tiertransporter über Fähre und Gastanker bis zum Kreuzfahrtschiff hoch.
 Termin, Budget und Qualität ziehen dabei ständig in verschiedene Richtungen.
 
-**▶ Direkt spielen:** https://niwre88.github.io/fehnwerft/
+**▶ Direkt spielen:** https://niwre88.github.io/Werft-Tycoon/
 
 ## Worum es geht
 - Schiffe entstehen im Blockbau: Platten schneiden, Sektionen, Blöcke, Montage in der überdachten Dockhalle.
