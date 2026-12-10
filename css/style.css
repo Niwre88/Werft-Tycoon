@@ -257,3 +257,17 @@ table.personal td { padding: 4px; border-top: 1px solid var(--linie); }
 #hallenwahl button.aktiv small { color: #3a3a3a; }
 @media (max-width: 700px) { #hallenwahl { top: 4px; left: 4px; } #hallenwahl button { padding: 1px 6px; font-size: 11px; } }
 #hallenwahl button.aktiv { background: var(--gelb); color: #1a1a1a; }
+
+/* Werftbild: Hinweis beim Überfahren, Einstellungen beim Klick */
+#werft-tipp { position: absolute; z-index: 4; max-width: 340px; padding: 8px 12px; background: rgba(12,17,23,0.94);
+  border: 1px solid rgba(242,185,39,0.7); border-radius: 6px; font-size: 13px; line-height: 1.45; pointer-events: none;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.5); }
+#werft-tipp.versteckt { display: none; }
+#werft-tipp.fest { pointer-events: auto; padding-right: 30px; }
+#werft-tipp .titel { display: block; color: var(--gelb); margin-bottom: 2px; }
+#werft-tipp .hinweis { color: var(--leise); font-size: 11.5px; margin-top: 4px; }
+#werft-tipp .knoepfe { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+#werft-tipp .zeile { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#werft-tipp .zeile button { padding: 2px 8px; }
+#werft-tipp .angebot { margin: 0; }
+#werft-tipp .zu { position: absolute; top: 4px; right: 4px; padding: 0 6px; }

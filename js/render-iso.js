@@ -24,16 +24,29 @@
     { x0: 150, x1: KAI, y0: 0, y1: 120, h: 115, g: { x0: 175, x1: KAI - 4, y0: 18, y1: 102, t: 18 } },
     { x0: 150, x1: KAI, y0: 200, y1: 340, h: 135, g: { x0: 170, x1: KAI - 4, y0: 218, y1: 322, t: 22 } }
   ];
-  var STRASSE = [160, 375];   // y der beiden Fahrwege (zwischen den Hallen, vor Halle 2)
-  var FERTIGUNG = { x0: -10, x1: 140, y0: 365, y1: 475, h: 58 };
-  var SOZIAL = { x0: 10, x1: 110, y0: 205, y1: 285, h: 40 };
-  var LAGER = { x0: 180, x1: 340, y0: 390, y1: 450 };
-  var STAHL = { x0: -125, x1: -30, y0: 375, y1: 465 };
+  var STRASSE = [160, 360];   // y der Fahrwege: zwischen den Hallen und Hauptstraße vor Halle 2
+  var GASSE = 140;            // x des Wegs zwischen Sozialgebäude und Hallen
+  var HINTEN = -30;           // y des Wegs hinter Halle 1 zum Pier
+  var PIERWEG = 612;          // x des Wegs vom Wohngebiet zum Pier
+  var STADT = -227, VORSTADT = 590;   // y der Wohnstraßen hinter und vor der Werft
+  var TOR_X = -440;           // Werkstor an der Hauptstraße
+  var GELAENDE = { x0: TOR_X, x1: KAI, y0: -40, y1: 560, knick: -150, ecke: 190 };   // links hinten (x < knick, y < ecke) ist Wiese
+  var FERTIGUNG = { x0: -10, x1: 140, y0: 385, y1: 495, h: 58 };
+  var SOZIAL = { x0: 0, x1: 120, y0: 215, y1: 300, h: 30 };
+  var KANTINE = { x0: -10, x1: 110, y0: 40, y1: 140, h: 20 };
+  var VERWALTUNG = { x0: -330, x1: -190, y0: 220, y1: 315, h: 52 };
+  var PARKPLATZ = { x0: -425, x1: -235, y0: 395, y1: 545 };
+  var LAGER = { x0: 180, x1: 340, y0: 395, y1: 455 };
+  var STAHL = { x0: -170, x1: -60, y0: 395, y1: 485 };
+  var CONTAINER = { x0: 535, x1: 595, y0: -192, y1: -152 };
   var PIER = { x0: 640, x1: 1060, y0: -150, y1: -126 };
   var PIER_X = 670;           // Heck der Schiffe am Pier
   var AUSSER = 2600;          // so weit fahren Schiffe zur Probefahrt hinaus
   var ROH = { rumpf: '#8b7262', boden: '#7a5f52', aufbau: '#a29384', schornstein: '#8b7262', streifen: '#8b7262', kuppel: '#a29384' };
-  var schiffe = {}, geister = [], wolkenSchatten = [], binnenY = 400;
+  var AUTO = ['#b03a2e', '#2e5d8c', '#d9d9d9', '#2b2b2b', '#c9a227', '#4f7f4a', '#7a7f85', '#f2f2f2', '#6b3e8c'];
+  var schiffe = {}, geister = [], wolkenSchatten = [];
+  var zTag = null, dA = 0, letzteAnimT = 0, leute = 0, winter = false;   // Tageszeit, Spielzeit seit dem letzten Bild, Belegschaft
+  var zonen = [], hallenUmriss = [], markiert = null, beweglich = [], torOffen = false, torWinkel = 0;
 
   /* ---------- Projektion ------------------------------------------------- */
   function P(x, y, z) {
@@ -45,7 +58,7 @@
   // Maßstab so wählen, dass Hallen, Fertigung und Pier mit großem Schiff ins Bild passen
   function einpassen() {
     R = I.rahmen();
-    var pkt = [[-10, 475, 0], [150, 0, 130], [KAI, 340, 0], [1075, -90, 0], [1075, -150, 0], [340, 450, 0]];
+    var pkt = [[-10, 495, 0], [150, 0, 130], [KAI, 340, 0], [1075, -90, 0], [1075, -150, 0], [340, 455, 0]];
     var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     pkt.forEach(function (p) {
       var sx = p[0] - p[1], sy = (p[0] + p[1]) * C - p[2];
@@ -200,39 +213,89 @@
     });
   }
 
+  // Rechteck am Boden; was hinter dem Horizont läge, wird abgeschnitten
+  function bodenRechteck(x0, y0, x1, y1, farbe) {
+    var ecken = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], aus = [], H = HORIZONT + 2;
+    for (var i = 0; i < 4; i++) {
+      var a = ecken[i], b = ecken[(i + 1) % 4], ia = a[0] + a[1] >= H, ib = b[0] + b[1] >= H;
+      if (ia) aus.push([a[0], a[1], 0]);
+      if (ia !== ib) {
+        var t = (H - a[0] - a[1]) / (b[0] + b[1] - a[0] - a[1]);
+        aus.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0]);
+      }
+    }
+    if (aus.length > 2) fuellen(aus, farbe);
+  }
+
   function boden(s, wetter) {
-    var schnee = s.wetter === 'schnee', nass = wetter.draussen < 0.9 && !schnee;
-    var wiese = schnee ? '#dfe6ea' : '#6f8a57', beton = schnee ? '#dde3e7' : (nass ? '#73797f' : '#9097a0');
-    var H0 = HORIZONT;
+    var nass = wetter.draussen < 0.9 && !winter;
+    var wiese = winter ? '#dfe6ea' : '#6f8a57', beton = winter ? '#dde3e7' : (nass ? '#73797f' : '#9097a0');
+    var teer = winter ? '#c3cad0' : (nass ? '#454a50' : '#5b6167'), rasen = winter ? '#e8eef1' : '#78965c';
+    var H0 = HORIZONT, G = GELAENDE;
     fuellen([[-3000, H0 + 3000, 0], [KAI, H0 - KAI, 0], [KAI, 3000, 0], [-3000, 3000, 0]], wiese);
     // Hafenbecken und Ems: oben spiegelt sich der Himmel, unten ist das Wasser tiefer
     var yH = OY + H0 * C * K;
     var g = ctx.createLinearGradient(0, yH, 0, R.H);
-    var tief = s.wetter === 'sturm' ? '#34505f' : '#2f6f97';
     g.addColorStop(0, I.mischenHex('#9cc0d4', '#6f8590', wetter.wolken * 0.6));
-    g.addColorStop(1, tief);
+    g.addColorStop(1, s.wetter === 'sturm' ? '#34505f' : '#2f6f97');
     pfad([[KAI, H0 - KAI, WZ], [UFER, H0 - UFER, WZ], [UFER, 3000, WZ], [KAI, 3000, WZ]]);
     ctx.fillStyle = g; ctx.fill();
     // anderes Ufer mit Deich
     fuellen([[UFER, H0 - UFER, 0], [4000, H0 - 4000, 0], [4000, 3000, 0], [UFER, 3000, 0]], wiese);
     linie([UFER + 25, H0 - UFER - 25, 6], [UFER + 25, 3000, 6], I.mischenHex(wiese, '#ffffff', 0.15), 10);
-    // Kaimauer
-    fuellen([[KAI, H0 - KAI, 0], [KAI, 3000, 0], [KAI, 3000, WZ], [KAI, H0 - KAI, WZ]], '#5d636a');
-    // Werftgelände: Beton mit Fugen, Straße zwischen den Hallen
-    fuellen([[-150, -40, 0], [KAI, -40, 0], [KAI, 505, 0], [-150, 505, 0]], beton);
-    ctx.globalAlpha = 0.12;
-    for (var x = -150; x <= KAI; x += 50) linie([x, -40, 0], [x, 505, 0], '#000000', 1);
-    for (var y = -40; y <= 505; y += 50) linie([-150, y, 0], [KAI, y, 0], '#000000', 1);
+    fuellen([[KAI, H0 - KAI, 0], [KAI, 3000, 0], [KAI, 3000, WZ], [KAI, H0 - KAI, WZ]], '#5d636a');   // Kaimauer
+    // Acker links neben der Werft
+    bodenRechteck(-900, 150, TOR_X - 60, 560, winter ? '#e3e8eb' : '#8a7a4f');
+    ctx.globalAlpha = 0.25;
+    for (var a = 170; a < 560; a += 14) linie([Math.max(-900, H0 - a + 2), a, 0], [TOR_X - 60, a, 0], winter ? '#ffffff' : '#5f8a45', 1.4);
     ctx.globalAlpha = 1;
+    // Werftgelände aus Beton mit Fugen, Zufahrt zum Pier
+    bodenRechteck(G.x0, G.ecke, G.x1, G.y1, beton);
+    bodenRechteck(G.knick, G.y0, G.x1, G.ecke, beton);
+    bodenRechteck(520, -198, KAI, G.y0, beton);
+    ctx.globalAlpha = 0.1;
+    for (var x = G.x0; x <= KAI; x += 50) linie([x, Math.max(x < G.knick ? G.ecke : G.y0, H0 - x + 2), 0], [x, G.y1, 0], '#000000', 1);
+    for (var y = G.y0; y <= G.y1; y += 50) linie([Math.max(y < G.ecke ? G.knick : G.x0, H0 - y + 2), y, 0], [KAI, y, 0], '#000000', 1);
+    ctx.globalAlpha = 1;
+    // Rasen vor der Verwaltung und am Zaun
+    bodenRechteck(VERWALTUNG.x0 - 10, VERWALTUNG.y1, VERWALTUNG.x1 + 10, 343, rasen);
+    bodenRechteck(G.x0, G.y1 - 12, G.x1, G.y1, rasen);
+    bodenRechteck(G.x0, G.y1 + 2, KAI, VORSTADT - 12, rasen);
+    // Straßen, Wege und Parkplätze
+    [[H0 - STRASSE[1], STRASSE[1] - 11, KAI, STRASSE[1] + 11],
+      [150, STRASSE[0] - 10, KAI, STRASSE[0] + 10],
+      [GASSE - 8, HINTEN - 9, GASSE + 8, STRASSE[1]],
+      [GASSE - 8, HINTEN - 9, PIERWEG + 8, HINTEN + 9],
+      [PIERWEG - 8, STADT - 11, PIERWEG + 8, HINTEN + 9],
+      [H0 - STADT, STADT - 11, PIERWEG + 8, STADT + 11],
+      [H0 - VORSTADT, VORSTADT - 10, KAI, VORSTADT + 10],
+      [TOR_X - 48, 150, TOR_X - 32, VORSTADT],
+      [PARKPLATZ.x0, PARKPLATZ.y0, PARKPLATZ.x1, PARKPLATZ.y1],
+      [160, -124, 600, -52]
+    ].forEach(function (r) { bodenRechteck(r[0], r[1], r[2], r[3], teer); });
+    parkLinien(PARKPLATZ.x0 + 4, PARKPLATZ.y0 + 4, 13, 4, 37);
+    parkLinien(165, -120, 28, 2, 42);
     ctx.setLineDash([10 * K, 10 * K]);
-    linie([150, STRASSE[0], 0], [KAI, STRASSE[0], 0], '#e8c547', 2);
-    linie([-150, STRASSE[1], 0], [KAI, STRASSE[1], 0], '#e8c547', 2);
+    linie([150, STRASSE[0], 0], [KAI, STRASSE[0], 0], '#e8c547', 1.5);
+    linie([G.x0, STRASSE[1], 0], [KAI, STRASSE[1], 0], '#e8c547', 1.5);
+    linie([H0 - STADT + 2, STADT, 0], [PIERWEG, STADT, 0], 'rgba(255,255,255,0.7)', 1.2);
+    linie([H0 - VORSTADT + 2, VORSTADT, 0], [KAI, VORSTADT, 0], 'rgba(255,255,255,0.7)', 1.2);
     ctx.setLineDash([]);
     if (nass) {   // nasser Boden glänzt
       ctx.globalAlpha = 0.18;
-      fuellen([[-150, -40, 0], [KAI, -40, 0], [KAI, 505, 0], [-150, 505, 0]], '#a9c4d6');
+      bodenRechteck(G.x0, G.ecke, G.x1, G.y1, '#a9c4d6');
+      bodenRechteck(G.knick, G.y0, G.x1, G.ecke, '#a9c4d6');
       ctx.globalAlpha = 1;
     }
+  }
+
+  // Weiße Striche für Stellplätze: Spalten je 15 breit, Reihen je 18 tief
+  function parkLinien(x0, y0, spalten, reihen, abstand) {
+    ctx.globalAlpha = 0.55;
+    for (var r = 0; r < reihen; r++) {
+      for (var c = 0; c <= spalten; c++) linie([x0 + c * 15, y0 + r * abstand, 0], [x0 + c * 15, y0 + r * abstand + 18, 0], '#ffffff', 0.7);
+    }
+    ctx.globalAlpha = 1;
   }
 
   // Wellen und Glitzern auf dem Wasser
@@ -260,43 +323,422 @@
     });
   }
 
-  // Hinter den Hallen: Häuser, Baumreihe, Parkplatz der Belegschaft
   function baum(x, y, gr) {
+    if (x + y < HORIZONT + 10) return;
     var f = P(x, y, 0), k = P(x, y, gr * 1.6);
     ctx.strokeStyle = '#4a3b2c'; ctx.lineWidth = Math.max(1, 1.5 * K);
     ctx.beginPath(); ctx.moveTo(f[0], f[1]); ctx.lineTo(k[0], k[1]); ctx.stroke();
-    ctx.fillStyle = I.mischenHex('#3f6b3a', '#2c4a2a', (x * 7 % 10) / 20);
+    ctx.fillStyle = winter ? '#c9d2d6' : I.mischenHex('#3f6b3a', '#2c4a2a', zufall(x * 7 + y) / 2);
     ctx.beginPath(); ctx.arc(k[0], k[1] - gr * 0.4 * K, gr * K, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.08)';
     ctx.beginPath(); ctx.arc(k[0] - gr * 0.3 * K, k[1] - gr * 0.7 * K, gr * 0.5 * K, 0, Math.PI * 2); ctx.fill();
   }
-  function hinterland(s) {
-    var dach = ['#9c4a3a', '#7b3b30', '#5e6a74'];
-    for (var i = 0; i < 9; i++) {   // Häuser (Klinker, rote Dächer)
-      var hx = 230 + (i % 3) * 120 + (i * 37) % 30, hy = -420 + Math.floor(i / 3) * 70;
-      quader(hx, hy, 0, hx + 46, hy + 32, 18, '#a1543f', dach[i % 3]);
-      if (hell < 0.55) fensterReihen(hx + 4, hx + 42, hy + 32, 4, 14, 3, 1, false, i % 2 === 0);
-    }
-    for (var b = 0; b < 16; b++) baum(150 + b * 30 + (b * 13) % 9, -165 + (b * 7) % 10, 10 + (b * 5) % 5);
-    fuellen([[160, -120, 0], [600, -120, 0], [600, -55, 0], [160, -55, 0]], '#656b71');
-    var farben = ['#b03a2e', '#2e5d8c', '#d9d9d9', '#2b2b2b', '#c9a227', '#4f7f4a'];
-    var n = 8 + Math.round(I.klemm(Object.keys(s.personal).reduce(function (a, g) { return a + s.personal[g].stamm + s.personal[g].leih; }, 0) / 6, 0, 22));
-    for (var c = 0; c < n; c++) {   // je mehr Leute, desto voller der Parkplatz
-      var cx = 168 + (c % 15) * 28, cy = c < 15 ? -114 : -80;
-      quader(cx, cy, 0, cx + 18, cy + 9, 4, farben[c % 6]);
-      quader(cx + 5, cy + 1, 4, cx + 13, cy + 8, 7, I.mischenHex(farben[c % 6], '#203040', 0.4));
+
+  // Fester Zufallswert 0..1 zu einer Zahl: jedes Haus sieht bei jedem Bild gleich aus
+  function zufall(n) { var x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+  // Ein Fenster (Viereck auf einer Wand). Nachts brennt in einem Teil Licht, das wechselt langsam.
+  function fenster(q, n, nacht, anteil) {
+    var an = nacht && zufall(n * 3.7 + Math.floor(zt.echtT / 40 + zufall(n) * 4)) < (anteil == null ? 0.4 : anteil);
+    fuellen(q, an ? '#ffd98a' : (hell > 0.5 ? '#3d5566' : '#26323c'));
+    if (!an) return;
+    var a = P(q[0][0], q[0][1], q[0][2]), b = P(q[2][0], q[2][1], q[2][2]);
+    // Der Lichtschein liegt über allem: hinter einer Halle (Umriss aus dem letzten Bild) lieber keiner
+    if (hallenUmriss.some(function (h) { return innen(h, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); })) return;
+    I.lichtFlaeche({ x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), w: Math.abs(b[0] - a[0]) + 1, h: Math.abs(b[1] - a[1]) + 1, farbe: 'rgba(255,205,120,0.45)' });
+  }
+  // Fenster in Reihen auf einer sichtbaren Wand von Punkt a nach b (Grundriss), zwischen z0 und z1
+  function fensterWand(a, b, z0, z1, n, reihen, seed, nacht, anteil, breit) {
+    var hz = (z1 - z0) / reihen, rand = breit ? 0.08 : 0.22;
+    for (var r = 0; r < reihen; r++) {
+      var za = z0 + r * hz + hz * 0.28, zb = z0 + r * hz + hz * 0.8;
+      for (var k = 0; k < n; k++) {
+        var q0 = (k + rand) / n, q1 = (k + 1 - rand) / n;
+        var p0 = [a[0] + (b[0] - a[0]) * q0, a[1] + (b[1] - a[1]) * q0], p1 = [a[0] + (b[0] - a[0]) * q1, a[1] + (b[1] - a[1]) * q1];
+        fenster([[p0[0], p0[1], za], [p1[0], p1[1], za], [p1[0], p1[1], zb], [p0[0], p0[1], zb]], seed + r * 31 + k, nacht, anteil);
+      }
     }
   }
 
-  // Ein Binnenschiff fährt auf der Ems vorbei
-  function binnenschiff(dt) {
-    binnenY -= 22 * dt;
-    if (binnenY < -900) binnenY = 1100;
-    var x = 1125, y = binnenY;
-    quader(x - 11, y, WZ, x + 11, y + 130, WZ + 7, '#24384f', '#3b3f44');
-    quader(x - 9, y + 8, WZ + 7, x + 9, y + 100, WZ + 13, '#6b5a3a');   // Ladung: Sand
-    quader(x - 8, y + 108, WZ + 7, x + 8, y + 124, WZ + 20, '#e9e5da');
-    if (hell < 0.5) { var l = P(x, y + 116, WZ + 22); I.licht({ x: l[0], y: l[1], r: 10, farbe: 'rgba(255,230,170,0.6)' }); }
+  /* ---------- Wohngebiet ---------------------------------------------------- */
+  var WAND = ['#a1543f', '#8e4a38', '#b8643f', '#c9a66b', '#e6e1d6', '#d8cdb8', '#b9b6ae', '#7e4636'];
+  var DACH = ['#9c4a3a', '#7b3b30', '#4a4f55', '#5e3a2c', '#3f4a52', '#8a5a3a'];
+  var TUER = ['#2d5a3c', '#7b2d26', '#24476b', '#e9e5da', '#c9a227'];
+  var haeuser = null;
+
+  // Häuser einmal anlegen: Reihen entlang der Straßen, jedes etwas anders
+  function siedlungAnlegen() {
+    haeuser = [];
+    var n = 0;
+    function reihe(x0, x1, y, d) {
+      for (var x = x0; x < x1; n++) {
+        var r = function (k) { return zufall(n * 13 + k); };
+        var w = 30 + Math.floor(r(1) * 4) * 8, wahl = r(2), dd = d - Math.floor(r(5) * 3) * 4;
+        var art = wahl < 0.1 ? 'flach' : (wahl < 0.2 && w >= 46 ? 'block' : (r(3) < 0.5 ? 'giebelX' : 'giebelY'));
+        var hs = { id: n, x: x, y: y + d - dd, w: w, d: dd, art: art, dh: 8 + r(6) * 6,
+          h: art === 'block' ? 26 : (art === 'flach' || r(4) < 0.35 ? 9 : 17),
+          wand: WAND[Math.floor(r(7) * WAND.length)], dach: DACH[Math.floor(r(8) * DACH.length)], tuer: TUER[Math.floor(r(9) * TUER.length)],
+          schorn: art !== 'block' && r(10) < 0.6, garten: art !== 'block', baum: r(11) < 0.55,
+          auto: r(12) < 0.5 ? AUTO[Math.floor(r(13) * AUTO.length)] : null };
+        if (hs.x + hs.y + (w + dd) / 2 > HORIZONT + 40) haeuser.push(hs);
+        x += w + 24 + Math.floor(r(14) * 3) * 8;
+      }
+    }
+    reihe(110, 590, -382, 38);    // hinterste Reihe
+    reihe(10, 590, -298, 38);     // an der Straße, Nordseite
+    reihe(10, 515, -201, 34);     // Südseite, Gärten zur Werft
+    reihe(-860, 260, 618, 36);    // vor der Werft
+    haeuser.sort(function (a, b) { return (a.x + a.y + (a.w + a.d) / 2) - (b.x + b.y + (b.w + b.d) / 2); });
+  }
+
+  function haus(h, nacht) {
+    var x0 = h.x, y0 = h.y, x1 = h.x + h.w, y1 = h.y + h.d;
+    if (h.garten) {
+      bodenRechteck(x0 - 8, y0 - 4, x1 + 8, y1 + 14, winter ? '#e8eef1' : '#6a8f4e');
+      quader(x0 - 8, y1 + 12, 0, x1 + 8, y1 + 15, 4, '#3f6b3a', winter ? '#e8eef1' : '#4d7d45');   // Hecke
+    }
+    var flach = h.art === 'flach' || h.art === 'block';
+    quader(x0, y0, 0, x1, y1, h.h, h.wand, flach ? (winter ? '#e8eef1' : h.dach) : null);
+    var stock = Math.max(1, Math.floor(h.h / 8.5)), fx = h.art === 'block' ? 5 : (h.w >= 46 ? 4 : 2);
+    fensterWand([x0, y1], [x1, y1], 0, stock * 8.5, fx, stock, h.id * 50, nacht);
+    fensterWand([x1, y1], [x1, y0], 0, stock * 8.5, h.d >= 36 ? 2 : 1, stock, h.id * 50 + 20, nacht);
+    if (h.art !== 'block') {
+      var tx = (x0 + x1) / 2;
+      fuellen([[tx - 2.5, y1, 0], [tx + 2.5, y1, 0], [tx + 2.5, y1, 7], [tx - 2.5, y1, 7]], h.tuer);
+    }
+    if (!flach) hausDach(h);
+    if (h.baum) baum(x0 - 3, y1 + 9, 8 + (h.id % 3) * 1.5);
+    if (h.auto) pkw({ x: x1 + 5, y: y1 + 4, z: 0, ach: 'y', s: 1 }, h.auto, true);
+  }
+
+  // Satteldach: First in x- oder y-Richtung, dazu der sichtbare Giebel und manchmal ein Schornstein
+  function hausDach(h) {
+    var x0 = h.x - 1.5, x1 = h.x + h.w + 1.5, y0 = h.y - 1.5, y1 = h.y + h.d + 1.5, z = h.h, t = h.h + h.dh;
+    var farbe = winter ? I.mischenHex(h.dach, '#f4f7f9', 0.75) : h.dach, innen = [(x0 + x1) / 2, (y0 + y1) / 2, z - 1], a, b;
+    if (h.art === 'giebelX') {
+      var ym = h.y + h.d / 2;
+      flaeche([[h.x + h.w, h.y, z], [h.x + h.w, h.y + h.d, z], [h.x + h.w, ym, t]], h.wand, [1, 0, 0]);
+      a = [[x0, y0, z], [x1, y0, z], [x1, ym, t], [x0, ym, t]];
+      b = [[x0, y1, z], [x1, y1, z], [x1, ym, t], [x0, ym, t]];
+    } else {
+      var xm = h.x + h.w / 2;
+      flaeche([[h.x, h.y + h.d, z], [h.x + h.w, h.y + h.d, z], [xm, h.y + h.d, t]], h.wand, [0, 1, 0]);
+      a = [[x0, y0, z], [x0, y1, z], [xm, y1, t], [xm, y0, t]];
+      b = [[x1, y0, z], [x1, y1, z], [xm, y1, t], [xm, y0, t]];
+    }
+    flaeche(a, farbe, normale(a[0], a[1], a[2], innen));
+    flaeche(b, farbe, normale(b[0], b[1], b[2], innen));
+    if (h.schorn) {
+      var cx = h.x + h.w * 0.7, cy = h.y + h.d * 0.3;
+      quader(cx, cy, z, cx + 3.5, cy + 3.5, t + 2, '#7e4636');
+    }
+  }
+  function schornsteinRauch() {
+    if (!winter && hell >= 0.5) return;
+    haeuser.forEach(function (h) {
+      if (!h.schorn || h.art === 'flach' || Math.random() > 0.004) return;
+      var r = P(h.x + h.w * 0.7 + 1.7, h.y + h.d * 0.3 + 1.7, h.h + h.dh + 3);
+      I.rauch(r[0], r[1]);
+    });
+  }
+
+  // Leute ohne Helm (Wohngebiet, Büro). rad: fährt Fahrrad
+  function passant(x, y, jacke, phase, richtung, gr, rad) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(gr * richtung, gr);
+    var bein = Math.sin(phase * 8) * 2.2;
+    if (rad) {
+      ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.arc(-4, -2.6, 2.6, 0, Math.PI * 2); ctx.moveTo(6.6, -2.6); ctx.arc(4, -2.6, 2.6, 0, Math.PI * 2);
+      ctx.moveTo(-4, -2.6); ctx.lineTo(-0.5, -6); ctx.lineTo(4, -2.6); ctx.moveTo(-0.5, -6); ctx.lineTo(3, -7.5); ctx.stroke();
+      ctx.translate(0, -5); bein = Math.sin(phase * 10) * 1.5;
+    }
+    ctx.strokeStyle = '#2b2f36'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(-1.3 + bein, 0); ctx.moveTo(0, -5); ctx.lineTo(1.3 - bein, 0); ctx.stroke();
+    ctx.fillStyle = jacke; ctx.fillRect(-2.1, -10.5, 4.2, 6);
+    ctx.fillStyle = '#e9c39b'; ctx.beginPath(); ctx.arc(0, -12.3, 1.8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3b2a20'; ctx.beginPath(); ctx.arc(0, -12.8, 1.9, Math.PI, 0); ctx.fill();
+    ctx.restore();
+  }
+  function hund(x, y, phase, richtung, gr) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(gr * richtung, gr);
+    var b = Math.sin(phase * 12);
+    ctx.strokeStyle = '#5a3d26'; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(-2, -2); ctx.lineTo(-2 + b, 0); ctx.moveTo(2, -2); ctx.lineTo(2 - b, 0); ctx.stroke();
+    ctx.fillStyle = '#7a5232'; ctx.fillRect(-3, -4.2, 6, 2.4); ctx.fillRect(2.5, -5.6, 2.2, 2.2);
+    ctx.restore();
+  }
+
+  // Verkehr im Wohngebiet: Autos zur Werft und zurück, Spaziergänger mit Hund, Radfahrer
+  function stadtVerkehr(strasseY, wege) {
+    wege.forEach(function (v, i) {
+      var Lw = wegLaenge(v.weg), d = (zt.echtT * v.v + v.versatz) % Lw, q = wegPunkt(v.weg, d);
+      if (q.x + q.y < HORIZONT + 6) return;
+      var a0 = ctx.globalAlpha;
+      ctx.globalAlpha = a0 * I.klemm(Math.min(d, Lw - d) / 30, 0, 1);   // am Ende ein- und ausblenden
+      pkw({ x: q.x, y: q.y, z: 0, ach: q.ach, s: q.s, licht: true }, AUTO[(i * 3 + 1) % AUTO.length]);
+      ctx.globalAlpha = a0;
+    });
+    var gr = 0.45 + 0.4 * K;
+    var g = pendel([[20, strasseY - 19], [560, strasseY - 19]], zt.echtT, 6, [3, 3]), gp = P(g.x, g.y, 0);
+    passant(gp[0], gp[1], '#8c3b3b', zt.echtT, g.s, gr);
+    hund(gp[0] + 9 * g.s, gp[1] + 1, zt.echtT, g.s, gr);
+    var rd = pendel([[-20, strasseY + 15], [600, strasseY + 15]], zt.echtT + 40, 26, [1, 1]), rp = P(rd.x, rd.y, 0);
+    if (rd.x + rd.y > HORIZONT + 6) passant(rp[0], rp[1], '#2e6f9e', zt.echtT, rd.s, gr, true);
+  }
+
+  /* ---------- Zwischenspeicher für ruhende Teile -------------------------- */
+  // Boden, Wohnhäuser, Schatten und Parkplätze ändern sich kaum. Sie werden in drei eigene Bilder gezeichnet
+  // und nur neu erstellt, wenn sich Bildgröße, Wetter oder Belegschaft ändern, sonst alle 1,5 s
+  // (für Licht und Sonnenstand). Dazwischen wird das fertige Bild eingesetzt: das spart viel Rechenzeit.
+  var ebenen = [], ebenenSchluessel = '', ebenenZeit = -99, ebenenLicht = [], ebenenT = null;
+  function ruheEbenen(s, wetter) {
+    var cv = ctx.canvas;
+    var schluessel = [cv.width, cv.height, K.toFixed(4), OX.toFixed(1), OY.toFixed(1), s.wetter, Math.round(leute / 3), s.docks.length].join('|');
+    if (schluessel === ebenenSchluessel && zt.echtT - ebenenZeit < 1.5 && zt.echtT >= ebenenZeit) return;
+    ebenenSchluessel = schluessel; ebenenZeit = zt.echtT; ebenenLicht = [];
+    var haupt = ctx, lichtFlaeche = I.lichtFlaeche, nacht = hell < 0.55;
+    ebenenT = haupt.getTransform();
+    I.lichtFlaeche = function (l) { ebenenLicht.push(l); };   // Fensterlicht merken und jedes Bild neu setzen
+    [function () { boden(s, wetter); haeuser.forEach(function (h) { if (h.y < STADT) haus(h, nacht); }); },
+      function () {
+        haeuser.forEach(function (h) { if (h.y > STADT && h.y < 0) haus(h, nacht); });
+        parken(165, -120, 28, 2, 42, Math.round(I.klemm(leute / 5, 4, 56)), 7);   // hinter der Halle
+        containerLager();
+        parken(PARKPLATZ.x0 + 4, PARKPLATZ.y0 + 4, 13, 4, 37, Math.round(I.klemm(leute / 3, 6, 52)), 3);   // am Werkstor
+        schatten(s);
+      },
+      function () { haeuser.forEach(function (h) { if (h.y > VORSTADT) haus(h, nacht); }); }
+    ].forEach(function (zeichnen, k) {
+      var e = ebenen[k] || (ebenen[k] = document.createElement('canvas'));
+      if (e.width !== cv.width || e.height !== cv.height) { e.width = cv.width; e.height = cv.height; }
+      ctx = e.getContext('2d');
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, e.width, e.height);
+      ctx.setTransform(ebenenT);
+      zeichnen();
+    });
+    ctx = haupt;
+    I.lichtFlaeche = lichtFlaeche;
+  }
+  // Schatten der Gebäude (Teil des Zwischenspeichers, die Sonne wandert langsam)
+  function schatten(s) {
+    schattenStart();
+    HALLEN.forEach(function (h, i) { if (i < s.docks.length) schattenKasten(h.x0, h.y0, h.x1, h.y1, h.h * 0.7); });
+    [FERTIGUNG, SOZIAL, VERWALTUNG, KANTINE].forEach(function (b) { schattenKasten(b.x0, b.y0, b.x1, b.y1, b.h + 6); });
+    kraeneVon(s).forEach(function (k) { schattenKasten(k.x - 6, k.y - 6, k.x + 6, k.y + 6, k.h); });
+    haeuser.forEach(function (h) { if (h.y < 0) schattenKasten(h.x, h.y, h.x + h.w, h.y + h.d, h.h + h.dh * 0.5); });
+    schattenZeigen();
+  }
+  // Fertiges Bild einsetzen; wackelt das Bild gerade (Horn), wackelt es mit
+  function ebeneZeigen(k) {
+    var m = ctx.getTransform();
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(ebenen[k], m.e - ebenenT.e, m.f - ebenenT.f);
+    ctx.restore();
+    if (k === 2) ebenenLicht.forEach(function (l) { I.lichtFlaeche(l); });
+  }
+
+  function stadtVerkehrHinten() {
+    stadtVerkehr(STADT, [
+      { weg: [[HORIZONT - STADT + 4, STADT + 5], [PIERWEG + 3, STADT + 5], [PIERWEG + 3, -80]], v: 34, versatz: 0 },
+      { weg: [[HORIZONT - STADT + 4, STADT + 5], [PIERWEG + 3, STADT + 5], [PIERWEG + 3, -80]], v: 30, versatz: 520 },
+      { weg: [[PIERWEG - 3, -80], [PIERWEG - 3, STADT - 5], [HORIZONT - STADT + 4, STADT - 5]], v: 32, versatz: 260 },
+      { weg: [[PIERWEG - 3, -80], [PIERWEG - 3, STADT - 5], [HORIZONT - STADT + 4, STADT - 5]], v: 36, versatz: 720 }
+    ]);
+  }
+  function siedlungVorn() {
+    stadtVerkehr(VORSTADT, [
+      { weg: [[HORIZONT - VORSTADT + 4, VORSTADT - 5], [KAI - 10, VORSTADT - 5]], v: 30, versatz: 300 },
+      { weg: [[KAI - 10, VORSTADT + 5], [HORIZONT - VORSTADT + 4, VORSTADT + 5]], v: 34, versatz: 100 }
+    ]);
+    ebeneZeigen(2);
+  }
+
+  // Geparkte Autos in Reihen (je Reihe abwechselnd vorwärts und rückwärts eingeparkt)
+  function parken(x0, y0, spalten, reihen, abstand, anzahl, seed) {
+    for (var r = 0; r < reihen; r++) {
+      for (var c = 0; c < spalten; c++) {
+        var i = r * spalten + c;
+        if (zufall(i + seed * 100) * spalten * reihen >= anzahl) continue;   // gleichmäßig verteilt freie Plätze
+        pkw({ x: x0 + c * 15 + 7.5, y: y0 + r * abstand + 9, z: 0, ach: 'y', s: r % 2 ? -1 : 1 }, AUTO[Math.floor(zufall(i * 7 + seed) * AUTO.length)], true);
+      }
+    }
+  }
+
+  // Container und Kisten für die Ausrüstung, an der Zufahrt zum Pier
+  function containerLager() {
+    var Cl = CONTAINER, farben = ['#b03a2e', '#2e6f9e', '#4f7f4a', '#c8662e', '#7a7f85'];
+    for (var i = 0; i < 5; i++) {
+      var y = Cl.y0 + i * 8;
+      quader(Cl.x0, y, 0, Cl.x0 + 26, y + 7.5, 8, farben[i]);
+      if (i < 3) quader(Cl.x0, y, 8, Cl.x0 + 26, y + 7.5, 16, farben[(i + 2) % 5]);
+    }
+    for (var k = 0; k < 6; k++) {
+      var kx = Cl.x0 + 32 + (k % 3) * 9, ky = Cl.y0 + 6 + Math.floor(k / 3) * 14;
+      quader(kx, ky, 0, kx + 7, ky + 7, 6, '#b98a4f', '#c99c62');
+    }
+  }
+
+  /* ---------- Schiffsverkehr auf der Ems ------------------------------------ */
+  var VERKEHR = [
+    { art: 'kies', x: 1140, v: -20, y: -200 },
+    { art: 'container', x: 1262, v: 16, y: -900 },
+    { art: 'segel', x: 1330, v: -7, y: -600 },
+    { art: 'motorboot', x: 1205, v: 46, y: -400 }
+  ];
+  var BOOTE = {
+    kies: { L: 130, teile: [[-65, -11, 0, 65, 11, 7, '#24384f', '#3b3f44'], [-50, -9, 7, 44, 9, 12, '#6b5a3a', '#7d6a48'],
+      [-63, -8, 7, -50, 8, 17, '#e9e5da'], [-61, -7, 17, -52, 7, 21, '#2c3e50', '#e9e5da']] },
+    container: { L: 140, teile: (function () {
+      var t = [[-70, -11, 0, 70, 11, 7, '#3b2626', '#3b3f44']], f = ['#b03a2e', '#2e6f9e', '#c9a227', '#4f7f4a', '#d9d9d9', '#7a3b8c', '#c8662e'];
+      for (var k = 0; k < 7; k++) {
+        var u = -52 + k * 16;
+        t.push([u, -10, 7, u + 15, -0.5, 15, f[k % 7]], [u, 0.5, 7, u + 15, 10, 15, f[(k + 3) % 7]]);
+        if (k % 3 !== 1) t.push([u, -10, 15, u + 15, -0.5, 23, f[(k + 5) % 7]]);
+      }
+      return t.concat([[-68, -8, 7, -56, 8, 20, '#e9e5da'], [-66, -7, 20, -58, 7, 24, '#2c3e50', '#e9e5da']]);
+    })() },
+    segel: { L: 26, teile: [[-12, -4, 0, 12, 4, 3, '#f4f4f4', '#d8c9a8'], [-4, -2.5, 3, 4, 2.5, 5.5, '#e0ddd5']] },
+    motorboot: { L: 16, teile: [[-8, -3.5, 0, 8, 3.5, 2.6, '#f4f4f4', '#e9e5da'], [-3, -2.6, 2.6, 2, 2.6, 5.4, '#2c3e50', '#f4f4f4']] }
+  };
+  function emsVerkehr(dt) {
+    VERKEHR.forEach(function (b) {
+      b.y += b.v * dt;
+      if (b.y < -1100) b.y = 100;   // nur der Abschnitt vor der Werft ist zu sehen
+      if (b.y > 100) b.y = -1100;
+    });
+    VERKEHR.slice().sort(function (a, b) { return a.x + a.y - b.x - b.y; }).forEach(function (b) {
+      if (b.x + b.y < HORIZONT + 50) return;
+      var B = BOOTE[b.art], f = { x: b.x, y: b.y, z: WZ, ach: 'y', s: b.v > 0 ? 1 : -1 };
+      kielwasser(f, B.L);
+      teile(f, B.teile);
+      if (b.art === 'segel') {
+        var m = welt(f, 2, 0), baum2 = welt(f, -10, 0), bug = welt(f, 12, 0);
+        linie([m[0], m[1], WZ + 5], [m[0], m[1], WZ + 42], '#d8d8d8', 0.8);
+        fuellen([[m[0], m[1], WZ + 41], [m[0], m[1], WZ + 7], [baum2[0], baum2[1], WZ + 7]], hell > 0.5 ? '#fbfbf7' : '#9aa3aa');
+        fuellen([[m[0], m[1], WZ + 36], [bug[0], bug[1], WZ + 4], [m[0], m[1], WZ + 6]], hell > 0.5 ? '#ecebe5' : '#8a939a');
+      }
+      if (hell < 0.5 && b.art !== 'segel') { var l = P(f.x, f.y, WZ + 26); I.licht({ x: l[0], y: l[1], r: 9, farbe: 'rgba(255,230,170,0.7)' }); }
+    });
+  }
+  // Bugwelle und Kielwasser hinter einem fahrenden Boot
+  function kielwasser(f, L) {
+    var b = welt(f, L / 2 + 2, 0), p = P(b[0], b[1], WZ);
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath(); ctx.ellipse(p[0], p[1], 7 * K, 3 * K, 0, 0, Math.PI * 2); ctx.fill();
+    for (var k = 1; k < 7; k++) {
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.45 - k * 0.06) + ')';
+      [-1, 1].forEach(function (sd) {
+        var w = welt(f, -L / 2 - k * 10, sd * (3 + k * 3)), q = P(w[0], w[1], WZ);
+        ctx.fillRect(q[0], q[1], 5 * K, Math.max(1, K));
+      });
+    }
+  }
+
+  /* ---------- Fahrzeuge ------------------------------------------------------ */
+  // Fahrzeug-Koordinaten: u zeigt nach vorn, v quer dazu. f = { x, y, z, ach: 'x' oder 'y', s: 1 oder -1 }
+  function welt(f, u, v) { return f.ach === 'x' ? [f.x + f.s * u, f.y - f.s * v] : [f.x + f.s * v, f.y + f.s * u]; }
+  // Teile als Kästen [u0, v0, z0, u1, v1, z1, farbe, dach], von hinten nach vorn gezeichnet
+  function teile(f, liste) {
+    liste.map(function (t) {
+      var a = welt(f, t[0], t[1]), b = welt(f, t[3], t[4]);
+      return { x0: Math.min(a[0], b[0]), y0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), y1: Math.max(a[1], b[1]),
+        z0: f.z + t[2], z1: f.z + t[5], farbe: t[6], dach: t[7], tiefe: a[0] + a[1] + b[0] + b[1] };
+    }).sort(function (a, b) { return a.tiefe - b.tiefe || a.z0 - b.z0; })
+      .forEach(function (k) { quader(k.x0, k.y0, k.z0, k.x1, k.y1, k.z1, k.farbe, k.dach); });
+  }
+  function raeder(u, v, r) { return [[u[0] - r, -v - 1.5, 0, u[0] + r, -v, r * 1.4, '#1d1f22'], [u[0] - r, v, 0, u[0] + r, v + 1.5, r * 1.4, '#1d1f22'], [u[1] - r, -v - 1.5, 0, u[1] + r, -v, r * 1.4, '#1d1f22'], [u[1] - r, v, 0, u[1] + r, v + 1.5, r * 1.4, '#1d1f22']]; }
+  // Orange Rundumleuchte auf dem Dach, wenn das Fahrzeug fährt
+  function rundumlicht(f, z) {
+    if ((zt.echtT * 3) % 1 > 0.5) return;
+    var p = welt(f, -1, 0), q = P(p[0], p[1], f.z + z);
+    ctx.fillStyle = '#ff9a2a'; ctx.fillRect(q[0] - 1.2, q[1] - 1.2, 2.4, 2.4);
+    I.licht({ x: q[0], y: q[1], r: 10, farbe: 'rgba(255,150,40,0.6)' });
+  }
+
+  // Gabelstapler mit Fahrerschutzdach, Hubmast und Gabeln. last: Farbe der Ladung oder null
+  function stapler(f, last) {
+    var gabel = last ? 3 : 1.5, dunkel = '#2a2a2a';
+    var L = raeder([-4, 5], 4.5, 2).concat([
+      [-8, -4.5, 2, 7, 4.5, 7, '#e8a317', '#f0b52a'], [-9.5, -4.5, 2, -6, 4.5, 9.5, '#3a3f44'],
+      [7, -3.5, 1, 8.5, 3.5, 18, '#4a4f55'], [8.5, -3, gabel, 17, 3, gabel + 0.8, '#5a5f64'],
+      [-4, -4.2, 7, -3.3, -3.5, 15.5, dunkel], [-4, 3.5, 7, -3.3, 4.2, 15.5, dunkel], [3, -4.2, 7, 3.7, -3.5, 15.5, dunkel], [3, 3.5, 7, 3.7, 4.2, 15.5, dunkel],
+      [-4.5, -4.5, 15.5, 4, 4.5, 16.3, dunkel]]);
+    if (last) L.push([9, -4.5, gabel + 0.8, 17, 4.5, gabel + 5, last, I.mischenHex(last, '#ffffff', 0.25)]);
+    teile(f, L);
+  }
+  // Selbstfahrender Schwerlasttransporter mit vielen Rädern, bringt Blöcke in die Halle
+  function blockwagen(f, block) {
+    var L = [];
+    for (var u = -20; u <= 20; u += 8) L.push([u - 2.5, -10, 0, u + 2.5, -7.5, 3.5, '#1d1f22'], [u - 2.5, 7.5, 0, u + 2.5, 10, 3.5, '#1d1f22']);
+    L.push([-24, -9.5, 2.5, 24, 9.5, 6, '#3c4650', '#56616c'], [24, -6, 2.5, 29, 6, 11, '#e0b020', '#e9c449']);
+    if (block) L.push([-19, -9.5, 6, 19, 9.5, 24, '#8b7262', '#a08676']);
+    teile(f, L);
+  }
+  // Lastwagen. ladung: 'stahl', 'container' oder null
+  function lkw(f, farbe, ladung) {
+    var L = raeder([-14, 24], 6, 2.6).concat([[-24, -6, 3, 20, 6, 5.5, '#4a4f55'], [21, -6.5, 2.5, 31, 6.5, 16, farbe, I.mischenHex(farbe, '#ffffff', 0.2)],
+      [30.6, -5.5, 9.5, 31.3, 5.5, 14.5, '#2c3e50']]);
+    if (ladung === 'stahl') L.push([-22, -5.5, 5.5, 18, 5.5, 10, '#6f777e', '#9aa3aa']);
+    if (ladung === 'container') L.push([-23, -6, 5.5, 19, 6, 21, '#2e6f9e', '#3f86b8']);
+    teile(f, L);
+    scheinwerfer(f, 31.5, 5);
+  }
+  // Auto. einfach: geparkt, ohne Räder (spart Rechenzeit)
+  function pkw(f, farbe, einfach) {
+    if (f.x + f.y < HORIZONT + 6) return;
+    var hell2 = I.mischenHex(farbe, '#ffffff', 0.2);
+    var L = [[-9, -4, 1.5, 9, 4, 5.2, farbe, hell2], [-5, -3.6, 5.2, 4, 3.6, 8.2, '#2c3e50'], [-4.6, -3.6, 8.2, 3.4, 3.6, 9, farbe, hell2]];
+    teile(f, einfach ? L : raeder([-5.5, 5.5], 4, 1.8).concat(L));
+    if (f.licht) scheinwerfer(f, 9.5, 3.5);
+  }
+  function scheinwerfer(f, u, z) {
+    if (hell > 0.55) return;
+    [-2.5, 2.5].forEach(function (v) {
+      var w = welt(f, u, v), p = P(w[0], w[1], f.z + z);
+      I.licht({ x: p[0], y: p[1], r: 14, farbe: 'rgba(255,240,200,0.75)' });
+    });
+  }
+
+  /* ---------- Wege: Fahrzeuge und Leute pendeln auf festen Strecken -------- */
+  function wegLaenge(w) {
+    var l = 0;
+    for (var i = 1; i < w.length; i++) l += Math.abs(w[i][0] - w[i - 1][0]) + Math.abs(w[i][1] - w[i - 1][1]);
+    return l;
+  }
+  // Punkt nach der Strecke d, dazu die Fahrtrichtung (Achse und Vorzeichen). Alle Stücke laufen parallel zu x oder y.
+  function wegPunkt(w, d) {
+    for (var i = 1; i < w.length; i++) {
+      var a = w[i - 1], b = w[i], l = Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]);
+      if (d <= l || i === w.length - 1) {
+        var q = l ? I.klemm(d / l, 0, 1) : 0, ach = b[0] !== a[0] ? 'x' : 'y';
+        return { x: a[0] + (b[0] - a[0]) * q, y: a[1] + (b[1] - a[1]) * q, ach: ach, s: ach === 'x' ? Math.sign(b[0] - a[0]) : Math.sign(b[1] - a[1]) };
+      }
+      d -= l;
+    }
+  }
+  // Hinfahrt (beladen), Pause am Ziel, Rückfahrt, Pause daheim. pausen = [daheim, am Ziel]
+  function pendel(w, t, v, pausen) {
+    var L = wegLaenge(w), fahr = L / v, u = t % (2 * fahr + pausen[0] + pausen[1]), p;
+    if (u < fahr) { p = wegPunkt(w, u * v); p.hin = true; p.faehrt = true; }
+    else if (u < fahr + pausen[1]) { p = wegPunkt(w, L); p.hin = true; }
+    else if (u < 2 * fahr + pausen[1]) { p = wegPunkt(w, L - (u - fahr - pausen[1]) * v); p.s = -p.s; p.faehrt = true; }
+    else p = wegPunkt(w, 0);
+    return p;
+  }
+  // Uhr je Fahrzeug: läuft, solange es Arbeit gibt. Ohne Arbeit fährt es die Runde zu Ende und bleibt daheim stehen.
+  var fahrten = {};
+  function fahrt(name, weg, v, pausen, aktiv) {
+    var zyklus = 2 * wegLaenge(weg) / v + pausen[0] + pausen[1];
+    var f = fahrten[name] || (fahrten[name] = { t: 0 });
+    var vorher = f.t % zyklus;
+    if (aktiv || vorher > 0) {
+      f.t += dA;
+      if (!aktiv && f.t % zyklus < vorher) f.t = 0;
+    }
+    if (!aktiv && f.t === 0) return wegPunkt(weg, 0);   // steht daheim, leer
+    return pendel(weg, f.t, v, pausen);
   }
 
   /* ---------- Schiffe ----------------------------------------------------- */
@@ -488,31 +930,122 @@
   }
 
   /* ---------- Gebäude ----------------------------------------------------- */
-  function sozialgebaeude(s) {
-    var S = SOZIAL, nacht = hell < 0.55;
-    quader(S.x0, S.y0, 0, S.x1, S.y1, S.h, '#c9c0ae', '#7b6f66');
-    fensterReihen(S.x0 + 4, S.x1 - 4, S.y1, 4, S.h - 4, 7, 2, false, nacht);
-    schrift('SOZIALGEBÄUDE', (S.x0 + S.x1) / 2, S.y1, S.h - 2, 'x', 8, '#3a3a3a');
-    var u = s.ausbau && s.ausbau.umkleide;
-    if (u) {   // Anbau mit zusätzlichen Umkleiden
-      quader(S.x0, S.y1 + 6, 0, S.x0 + 70, S.y1 + 42, u.done ? 28 : 12, u.done ? '#bdb4a2' : '#a7a097', '#6f655d');
-      if (u.done) fensterReihen(S.x0 + 4, S.x0 + 66, S.y1 + 42, 4, 24, 5, 1, false, nacht);
-      else for (var x = S.x0; x <= S.x0 + 70; x += 14) linie([x, S.y1 + 42, 0], [x, S.y1 + 42, 26], '#8c7a5a', 1.2);
+  // Verwaltung: Glas-Erdgeschoss, darüber Bürogeschosse mit Fensterbändern, Fahnen am Eingang
+  function verwaltung(s) {
+    var V = VERWALTUNG, nacht = hell < 0.55;
+    quader(V.x0 + 4, V.y0 + 4, 0, V.x1 - 4, V.y1 - 4, 11, nacht ? '#e9d7a8' : '#3f6478');
+    quader(V.x0, V.y0, 11, V.x1, V.y1, V.h, '#e4e6e3', winter ? '#eef2f4' : '#8e969c');
+    for (var f = 0; f < 4; f++) {
+      var za = 12 + f * 10;
+      fensterWand([V.x0, V.y1], [V.x1, V.y1], za, za + 10, 12, 1, 3000 + f * 40, nacht, 0.45, true);
+      fensterWand([V.x1, V.y1], [V.x1, V.y0], za, za + 10, 8, 1, 3500 + f * 40, nacht, 0.45, true);
+    }
+    quader(V.x0 + 18, V.y0 + 14, V.h, V.x0 + 62, V.y0 + 50, V.h + 7, '#a7adb2');   // Technik auf dem Dach
+    quader(V.x0 + 48, V.y1, 10, V.x0 + 92, V.y1 + 14, 11.5, '#cfd3d6');            // Vordach
+    [V.x0 + 50, V.x0 + 90].forEach(function (x) { linie([x, V.y1 + 13, 0], [x, V.y1 + 13, 10], '#8e969c', 1); });
+    var wind = s.wetter === 'sturm' ? 3 : 1.4;
+    fahne(V.x0 + 106, V.y1 + 20, ['#1b1b1b', '#d0312d', '#f2c230'], wind, 0);
+    fahne(V.x0 + 120, V.y1 + 20, ['#1f4e9c'], wind, 1, true);
+    fahne(V.x0 + 134, V.y1 + 20, ['#1f3f6b', '#f4f4f4', '#1f3f6b'], wind, 2);
+    baum(V.x0 - 4, V.y1 + 16, 10); baum(V.x0 + 30, V.y1 + 22, 8);
+    zone('verwaltung', V.x0, V.y0, 0, V.x1, V.y1, V.h + 7);
+  }
+  // Fahne am Mast, weht in x-Richtung. sterne: blau mit Sternenkreis
+  function fahne(x, y, farben, wind, nr, sterne) {
+    var top = 46, lang = 16, hoch = 10, n = 6;
+    linie([x, y, 0], [x, y, top + 1], '#d8dcdf', 0.8);
+    function punkt(k, q) {
+      var welle = Math.sin(zt.echtT * 4 * wind - k * 0.9 + nr) * (0.6 + k * 0.35) * wind * 0.5;
+      return [x + k / n * lang, y + welle * 0.6, top - q * hoch + welle * 0.5];
+    }
+    farben.forEach(function (fa, j) {
+      for (var k = 0; k < n; k++) {
+        var q0 = j / farben.length, q1 = (j + 1) / farben.length;
+        fuellen([punkt(k, q0), punkt(k + 1, q0), punkt(k + 1, q1), punkt(k, q1)], I.mischenHex(fa, '#000000', (k % 2) * 0.12));
+      }
+    });
+    if (sterne) {
+      ctx.fillStyle = '#f2c230';
+      for (var i = 0; i < 12; i++) {
+        var w = i / 12 * Math.PI * 2, pk = punkt(3 + Math.cos(w) * 1.6, 0.5 + Math.sin(w) * 0.3), p = P(pk[0], pk[1], pk[2]);
+        ctx.fillRect(p[0] - 0.6, p[1] - 0.6, 1.2, 1.2);
+      }
     }
   }
 
+  // Kantine: Glaspavillon mit Terrasse, mittags sitzen dort Leute
+  function kantine(s) {
+    var Ka = KANTINE, nacht = hell < 0.55, mittag = hell > 0.6 && Math.abs(zTag.phase - 0.5) < 0.09;
+    var draussen = mittag && ['sturm', 'regen', 'schnee'].indexOf(s.wetter) < 0;
+    quader(Ka.x0 + 3, Ka.y0 + 3, 0, Ka.x1 - 3, Ka.y1 - 3, Ka.h - 2, nacht ? '#f1d9a0' : '#4f7d96');
+    for (var x = Ka.x0 + 3; x <= Ka.x1 - 3; x += 19) quader(x, Ka.y1 - 4, 0, x + 1.5, Ka.y1 - 2.5, Ka.h - 2, '#e6e6e6');
+    quader(Ka.x0 - 1, Ka.y0 - 1, Ka.h - 2, Ka.x1 + 2, Ka.y1 + 3, Ka.h, '#e3e1dc', winter ? '#f2f5f7' : '#b9b4aa');
+    quader(Ka.x0 + 20, Ka.y0 + 20, Ka.h, Ka.x1 - 20, Ka.y1 - 30, Ka.h + 3, '#9aa0a6');   // Lüftung
+    // Terrasse mit Tischen und Sonnenschirmen
+    fuellen([[Ka.x0, Ka.y1 + 6, 0], [Ka.x1, Ka.y1 + 6, 0], [Ka.x1, Ka.y1 + 40, 0], [Ka.x0, Ka.y1 + 40, 0]], winter ? '#e3e7ea' : '#b9a88e');
+    var schirm = ['#c8402e', '#2e6f9e', '#e8a317', '#3fb36b'];
+    for (var i = 0; i < 4; i++) {
+      var tx = Ka.x0 + 16 + i * 28, ty = Ka.y1 + 23;
+      quader(tx - 4, ty - 4, 3.5, tx + 4, ty + 4, 4.2, '#e6e6e6');
+      if (draussen) {
+        [[-6, 0], [6, 0]].forEach(function (o, k) { var p = P(tx + o[0], ty + o[1], 0); I.figur(p[0], p[1], I.HELM[['stahl', 'elektro', 'maschine', 'technik'][(i + k) % 4]], 'stehen', zt.animT * 0.3 + i + k, k ? -1 : 1, 0.5 + 0.4 * K); });
+      }
+      if (s.wetter !== 'sturm' && hell > 0.4) {
+        linie([tx, ty, 4], [tx, ty, 15], '#dddddd', 0.8);
+        fuellen([[tx - 8, ty - 8, 14], [tx + 8, ty - 8, 14], [tx + 8, ty + 8, 14], [tx - 8, ty + 8, 14]], schirm[i]);
+      }
+    }
+    zone('kantine', Ka.x0 - 4, Ka.y0 - 4, 0, Ka.x1 + 4, Ka.y1 + 40, Ka.h);
+  }
+
+  // Sozialgebäude: Klinkersockel, darüber helle Platten mit Feldern in den Helmfarben der Gewerke
+  function sozialgebaeude(s) {
+    var S = SOZIAL, nacht = hell < 0.55, u = s.ausbau && s.ausbau.umkleide, ym = (S.y0 + S.y1) / 2;
+    quader(S.x0, S.y0, 0, S.x1, S.y1, 10, '#9c5a44');
+    quader(S.x0, S.y0, 10, S.x1, S.y1, S.h, '#d9dcd8', winter ? '#eef2f4' : '#8b9094');
+    fensterWand([S.x0, S.y1], [S.x1, S.y1], 0, S.h, 8, 3, 4000, nacht, 0.7);
+    fensterWand([S.x1, S.y1], [S.x1, S.y0], 10, S.h, 5, 2, 4100, nacht, 0.7);
+    [I.HELM.stahl, I.HELM.maschine, I.HELM.elektro, I.HELM.technik].forEach(function (fa, k) {
+      var x = S.x0 + 13 + k * 30;
+      fuellen([[x, S.y1, 11], [x + 3.5, S.y1, 11], [x + 3.5, S.y1, S.h - 1], [x, S.y1, S.h - 1]], fa);
+    });
+    // Eingang zum Werftweg mit Vordach, davor eine Bank
+    fuellen([[S.x1, ym - 6, 0], [S.x1, ym + 6, 0], [S.x1, ym + 6, 8], [S.x1, ym - 6, 8]], nacht ? '#ffd98a' : '#2c3e50');
+    quader(S.x1, ym - 10, 8.5, S.x1 + 9, ym + 10, 9.5, '#cfd3d6');
+    quader(S.x1 + 3, S.y1 - 14, 0, S.x1 + 6, S.y1 - 2, 2.5, '#7a5a3a');
+    // Solarmodule auf dem Dach
+    for (var r = 0; r < 3; r++) {
+      var y = S.y0 + 10 + r * 24;
+      fuellen([[S.x0 + 10, y, S.h + 1], [S.x1 - 10, y, S.h + 1], [S.x1 - 10, y + 14, S.h + 5], [S.x0 + 10, y + 14, S.h + 5]], winter ? '#e9eef1' : '#22354d');
+    }
+    if (u) {   // Anbau mit zusätzlichen Umkleiden
+      var A = { x0: S.x0, x1: S.x0 + 75, y0: S.y1 + 6, y1: S.y1 + 44 };
+      if (u.done) {
+        quader(A.x0, A.y0, 0, A.x1, A.y1, 22, '#9c5a44', winter ? '#eef2f4' : '#8b9094');
+        fensterWand([A.x0, A.y1], [A.x1, A.y1], 0, 22, 5, 2, 4200, nacht, 0.7);
+      } else {
+        quader(A.x0, A.y0, 0, A.x1, A.y1, 10, '#a7a097', '#6f655d');
+        for (var x = A.x0; x <= A.x1; x += 15) linie([x, A.y1 + 2, 0], [x, A.y1 + 2, 20], '#8c7a5a', 1.2);
+        linie([A.x0, A.y1 + 2, 10], [A.x1, A.y1 + 2, 10], '#8c7a5a', 1);
+        linie([A.x0, A.y1 + 2, 20], [A.x1, A.y1 + 2, 20], '#8c7a5a', 1);
+      }
+    }
+    zone('sozial', S.x0, S.y0, 0, S.x1 + 9, u ? S.y1 + 44 : S.y1, S.h + 5);
+  }
+
   function fertigung(s) {
-    var F = FERTIGUNG, wand = '#8996a0', zahn = (F.x1 - F.x0) / 5;
+    var F = FERTIGUNG, wand = '#8996a0', zahn = (F.x1 - F.x0) / 5, nacht = hell < 0.55;
     quader(F.x0, F.y0, 0, F.x1, F.y1, F.h, wand, '#77838d');
+    for (var x = F.x0 + 15; x < F.x1; x += 15) linie([x, F.y1, 0], [x, F.y1, F.h - 22], 'rgba(0,0,0,0.12)', 1);
+    fensterWand([F.x0, F.y1], [F.x1, F.y1], F.h - 22, F.h - 6, 9, 1, 7000, nacht, 0.9, true);
     // Sheddach: schräge Flächen mit Oberlicht
     for (var k = 0; k < 5; k++) {
       var a = F.x0 + k * zahn, b = a + zahn;
       var q = [[a, F.y0, F.h + 14], [a, F.y1, F.h + 14], [b, F.y1, F.h], [b, F.y0, F.h]];
-      flaeche(q, '#a3adb5', normale(q[0], q[1], q[2], [a + zahn / 2, (F.y0 + F.y1) / 2, 0]));
+      flaeche(q, winter ? '#eef2f4' : '#a3adb5', normale(q[0], q[1], q[2], [a + zahn / 2, (F.y0 + F.y1) / 2, 0]));
       flaeche([[a, F.y1, F.h], [b, F.y1, F.h], [a, F.y1, F.h + 14]], wand, [0, 1, 0]);
     }
-    schrift('FERTIGUNG', (F.x0 + F.x1) / 2, F.y1, F.h - 16, 'x', 14, '#ffffff');
-    // Tor zur Werft hin, drinnen liegen fertige Sektionen
+    // Tor zur Werft hin, drinnen liegen fertige Sektionen und arbeiten Schweißer
     var t0 = F.y0 + 14, t1 = F.y1 - 14;
     fuellen([[F.x1, t0, 0], [F.x1, t1, 0], [F.x1, t1, 42], [F.x1, t0, 42]], '#1e252c');
     linie([F.x1, t0, 42], [F.x1, t1, 42], '#e8c547', 2.5);
@@ -525,30 +1058,24 @@
       if (!p.gestoppt) {
         var nf = I.figurenZahl(s, 'stahl', 6);
         for (var f = 0; f < nf; f++) {
-          var fp = P(F.x1 + 10 + (f % 2) * 12, t0 + 8 + f * 12, 0);
+          var fp = P(F.x1 - 3, t0 + 6 + f * 11, 0);
           I.figur(fp[0], fp[1], I.HELM.stahl, f % 2 ? 'schweissen' : 'stehen', zt.animT + f, f % 2 ? 1 : -1, 0.6 + 0.5 * K);
         }
         if (nf && Math.random() < 0.04) I.klang('klonk');
       }
     }
-    // Absaugung auf dem Dach
-    quader(F.x0 + 14, F.y0 + 12, F.h + 14, F.x0 + 22, F.y0 + 20, F.h + 30, '#5c666e');
+    quader(F.x0 + 14, F.y0 + 12, F.h + 14, F.x0 + 22, F.y0 + 20, F.h + 30, '#5c666e');   // Absaugung
     if (p && !p.gestoppt && Math.random() < 0.05) { var r = P(F.x0 + 18, F.y0 + 16, F.h + 32); I.rauch(r[0], r[1]); }
+    zone('fertigung', F.x0, F.y0, 0, F.x1, F.y1, F.h + 14);
   }
 
   function stahllager(s) {
     var S = STAHL;
     for (var i = 0; i < 6; i++) {
-      var x = S.x0 + (i % 3) * 32, y = S.y0 + Math.floor(i / 3) * 46, h = 6 + ((i * 7) % 5) * 2;
-      quader(x, y, 0, x + 26, y + 38, h, '#6f777e', '#9aa3aa');
+      var x = S.x0 + 6 + (i % 3) * 34, y = S.y0 + 6 + Math.floor(i / 3) * 42, h = 6 + ((i * 7) % 5) * 2;
+      quader(x, y, 0, x + 28, y + 34, h, '#6f777e', winter ? '#eef2f4' : '#9aa3aa');
     }
-    // Gabelstapler bringt Platten zur Fertigung, solange dort gearbeitet wird
-    var aktiv = s.projekte.some(function (p) { return (p.phase === 'paneele' || p.phase === 'sektionen') && !p.gestoppt; });
-    var u = aktiv ? (Math.sin(zt.animT * 0.5) + 1) / 2 : 0.2;
-    var x0 = S.x1 + 8, x1 = FERTIGUNG.x1 + 30, gx = x0 + (x1 - x0) * u, gy = 490;
-    quader(gx, gy - 7, 0, gx + 16, gy + 7, 8, '#e0a21b');
-    quader(gx + 16, gy - 6, 0, gx + 18, gy + 6, 18, '#2a2a2a');
-    if (aktiv && Math.cos(zt.animT * 0.5) > 0) quader(gx + 18, gy - 8, 2, gx + 32, gy + 8, 5, '#9aa3aa');
+    zone('stahllager', S.x0, S.y0, 0, S.x1, S.y1, 16);
   }
 
   // Blocklager: fertige Blöcke warten auf die Montage im Dock
@@ -565,12 +1092,111 @@
       var x = LAGER.x0 + spalte * 31, y = LAGER.y0 + reihe * 30, z = lage * 15;
       quader(x, y, z, x + 27, y + 26, z + 14, '#8b7262', '#a08676');
     }
+    zone('blocklager', LAGER.x0, LAGER.y0, 0, LAGER.x1, LAGER.y1, 30);
   }
 
-  // Selbstfahrender Schwerlasttransporter bringt Blöcke zur Halle
-  function blocktransporter(i, x, y, beladen) {
-    quader(x, y - 12, 0, x + 44, y + 12, 5, '#3c4650', '#e0b020');
-    if (beladen) quader(x + 6, y - 10, 5, x + 38, y + 10, 19, '#8b7262', '#a08676');
+  // Pförtnerhaus mit Schranke; sie geht hoch, wenn ein Lastwagen kommt
+  function pfoertner(dt) {
+    var x = TOR_X + 6, nacht = hell < 0.55;
+    quader(x, 318, 0, x + 26, 340, 12, '#e4e6e3');
+    fensterWand([x, 340], [x + 26, 340], 1, 11, 3, 1, 9001, nacht, 0.95);
+    fensterWand([x + 26, 340], [x + 26, 318], 1, 11, 2, 1, 9002, nacht, 0.95);
+    quader(x - 2, 316, 12, x + 28, 342, 13.5, '#5d6873');
+    torWinkel += ((torOffen ? 1 : 0) - torWinkel) * Math.min(1, dt * 3);
+    var w = torWinkel * 1.35, py = 344, ey = py + 26 * Math.cos(w), ez = 5 + 26 * Math.sin(w);
+    quader(TOR_X + 0.5, py - 3, 0, TOR_X + 3.5, py, 6, '#d23b2a');
+    for (var k = 0; k < 4; k++) {
+      var a = k / 4, b = (k + 1) / 4;
+      linie([TOR_X + 2, py + (ey - py) * a, 5 + (ez - 5) * a], [TOR_X + 2, py + (ey - py) * b, 5 + (ez - 5) * b], k % 2 ? '#f4f4f4' : '#d23b2a', 1.6);
+    }
+  }
+  // Zaun mit Pfosten
+  function zaun(x0, y0, x1, y1) {
+    var n = Math.max(1, Math.round((Math.abs(x1 - x0) + Math.abs(y1 - y0)) / 22));
+    for (var i = 0; i <= n; i++) {
+      var x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
+      if (x + y > HORIZONT + 4) linie([x, y, 0], [x, y, 10], '#6d747b', 0.9);
+    }
+    linie([x0, y0, 9.5], [x1, y1, 9.5], 'rgba(120,128,135,0.9)', 0.8);
+    linie([x0, y0, 4], [x1, y1, 4], 'rgba(120,128,135,0.6)', 0.6);
+  }
+
+  /* ---------- Leben auf der Werft: Fahrzeuge, Fußgänger, Laternen ---------- */
+  var WEGE = {
+    stahl: [[HORIZONT - 355 + 2, 355], [-105, 355]],
+    pier: [[HORIZONT - 355 + 2, 355], [GASSE, 355], [GASSE, HINTEN], [PIERWEG, HINTEN], [PIERWEG, -112]],
+    stapler: [[-115, 505], [155, 505], [155, 440]],
+    pierStapler: [[570, -140], [845, -140]],
+    block0: [[230, 472], [230, 366], [GASSE, 366], [GASSE, 160], [190, 160], [190, 140]],
+    block1: [[300, 472], [300, 366], [190, 366]]
+  };
+  var GAENGE = [
+    [[125, 262], [GASSE, 262], [GASSE, 168], [330, 168]],
+    [[125, 280], [GASSE, 280], [GASSE, 374], [150, 374], [150, 412]],
+    [[125, 245], [GASSE, 245], [GASSE, HINTEN + 12], [PIERWEG - 14, HINTEN + 12], [PIERWEG - 14, -136], [720, -136]],
+    [[-262, 322], [-262, 344], [GASSE - 12, 344], [GASSE - 12, 296], [122, 296]],
+    [[113, 95], [GASSE, 95], [GASSE, 172], [260, 172]],
+    [[125, 270], [GASSE + 6, 270], [GASSE + 6, HINTEN + 6], [420, HINTEN + 6]],
+    [[-380, 380], [-380, 344], [-280, 344]]
+  ];
+  var GANG_HELM = ['stahl', 'elektro', 'maschine', 'technik', 'stahl', 'innenausbau', null];   // null: Büro, ohne Helm
+  var LATERNEN = [[-400, 346], [-250, 346], [-100, 346], [60, 346], [230, 376], [400, 376], [560, 376],
+    [128, 190], [128, 25], [300, HINTEN - 12], [480, HINTEN - 12], [600, -100], [-330, 390], [-330, 550]];
+
+  function werftVerkehr(s) {
+    beweglich = []; torOffen = false;
+    var stahlArbeit = s.projekte.some(function (p) { return (p.phase === 'paneele' || p.phase === 'sektionen') && !p.gestoppt; });
+    var ausr = s.projekte.filter(function (p) { return (p.phase === 'ausruestung' || p.phase === 'nachbesserung') && !p.gestoppt; });
+    fahrzeug('stahl', WEGE.stahl, 45, [30, 8], stahlArbeit, function (f, q) { lkw(f, '#2e5d8c', q.hin ? 'stahl' : null); if (q.faehrt) rundumlicht(f, 17); });
+    fahrzeug('pier', WEGE.pier, 50, [40, 10], ausr.length > 0, function (f, q) { lkw(f, '#c8402e', q.hin ? 'container' : null); });
+    fahrzeug('stapler', WEGE.stapler, 26, [4, 4], stahlArbeit, function (f, q) { stapler(f, q.hin ? '#6f777e' : null); if (q.faehrt) rundumlicht(f, 17); });
+    fahrzeug('pierStapler', WEGE.pierStapler, 26, [5, 5], ausr.some(function (p) { return s.docks.length < 2 || (p.kai || 0) === 0; }),
+      function (f, q) { f.z = 2; stapler(f, q.hin ? '#b98a4f' : null); if (q.faehrt) rundumlicht(f, 17); });
+    [0, 1].forEach(function (i) {
+      var p = s.projekte.filter(function (x) { return x.phase === 'dock' && x.dock === i; })[0];
+      var arbeit = !!p && !p.gestoppt && I.aktiv(p, 'dock') && I.anteil(p, 'dock') < 0.97;
+      fahrzeug('block' + i, WEGE['block' + i], 20, [6, 6], arbeit, function (f, q) { blockwagen(f, q.hin); if (q.faehrt) rundumlicht(f, 12); });
+    });
+    // Leute zu Fuß: tagsüber je nach Belegschaft mehr
+    var n = Math.min(GAENGE.length, Math.ceil(leute / 10));
+    if (hell < 0.4) n = Math.min(n, 2);
+    for (var i = 0; i < n; i++) fussgaenger(i);
+    LATERNEN.forEach(function (l) { beweglich.push({ x: l[0], y: l[1], zeichnen: function () { laterne(l[0], l[1]); } }); });
+  }
+  function fahrzeug(name, weg, v, pausen, aktiv, zeichnen) {
+    var q = fahrt(name, weg, v, pausen, aktiv);
+    if ((name === 'stahl' || name === 'pier') && Math.abs(q.x - TOR_X) < 70 && q.y > 340) torOffen = true;
+    if (q.x + q.y < HORIZONT + 6) return;
+    var f = { x: q.x, y: q.y, z: 0, ach: q.ach, s: q.s };
+    beweglich.push({ x: q.x, y: q.y, zeichnen: function () { zeichnen(f, q); } });
+  }
+  function fussgaenger(i) {
+    var q = pendel(GAENGE[i], zt.animT * 0.9 + i * 23.7, 11, [6, 5]);
+    var richtung = q.ach === 'x' ? q.s : -q.s;   // auf dem Bild: +x nach rechts, +y nach links
+    beweglich.push({ x: q.x, y: q.y, zeichnen: function () {
+      var p = P(q.x, q.y, q.x > KAI && q.y < PIER.y1 ? 2 : 0), gr = 0.5 + 0.45 * K;
+      if (GANG_HELM[i]) I.figur(p[0], p[1], I.HELM[GANG_HELM[i]], q.faehrt ? 'gehen' : 'stehen', zt.animT + i, richtung, gr);
+      else passant(p[0], p[1], '#2f3b4c', q.faehrt ? zt.animT + i : 0, richtung, gr);
+    } });
+  }
+  function laterne(x, y) {
+    linie([x, y, 0], [x, y, 30], '#4a5058', 1);
+    linie([x, y, 30], [x + 4, y + 4, 31], '#4a5058', 1);
+    if (hell >= 0.6) return;
+    var p = P(x + 4, y + 4, 30), b = P(x + 6, y + 6, 0);
+    I.licht({ x: p[0], y: p[1], r: 8, farbe: 'rgba(255,240,200,0.9)' });
+    I.licht({ x: b[0], y: b[1], r: 34 * K, farbe: 'rgba(255,225,160,0.22)' });
+  }
+  // In welcher Zeichen-Schicht liegt ein Punkt? 0: hinter Halle 1, 1: zwischen den Hallen, 2: vor Halle 2, 3: vorn
+  function schicht(x, y) {
+    if (y < 0 || (x < 150 && y < 130)) return 0;
+    if (y < 200 || (x < 150 && y < 345)) return 1;
+    return y < 380 ? 2 : 3;
+  }
+  function beweglichZeichnen(k) {
+    beweglich.filter(function (b) { return schicht(b.x, b.y) === k; })
+      .sort(function (a, b) { return a.x + a.y - b.x - b.y; })
+      .forEach(function (b) { b.zeichnen(); });
   }
 
   /* ---------- Dockhallen -------------------------------------------------- */
@@ -596,6 +1222,7 @@
   function halle(s, i, aus) {
     var h = HALLEN[i], g = h.g, cy = (g.y0 + g.y1) / 2;
     if (i >= s.docks.length) { bauplatz(s, h); return; }
+    zone('halle:' + i, h.x0, h.y0, -g.t, h.x1, h.y1, h.h + 3);
     var e = dockSchiff(s, i, aus);
     var flut = aus && aus.dock === i ? aus : null;
     // 1) Boden um die Grube, Grube mit Wänden und Pallen (Kielstapel)
@@ -648,7 +1275,6 @@
     quader(h.x1 - 6, h.y0, 0, h.x1, h.y0 + 6, h.h, '#5b6670');
     quader(h.x1 - 6, h.y1 - 6, 0, h.x1, h.y1, h.h, '#5b6670');
     quader(h.x1 - 6, h.y0, h.h - 20, h.x1, h.y1, h.h, '#8796a2');
-    schrift('DOCKHALLE ' + (i + 1), h.x1, (h.y0 + h.y1) / 2, h.h - 9, 'y', 10, '#ffffff');
     var torUnten = 2 + (h.h - 22) * offen;
     if (torUnten < h.h - 21) {
       var a1 = ctx.globalAlpha;
@@ -715,19 +1341,30 @@
     quader(kx - 3, cy - 9, zb + 8, kx + 15, cy + 9, zb + 14, '#3c4650');
   }
 
-  // Dockhalle 2 noch nicht gebaut: freie Fläche oder Baustelle
+  // Dockhalle 2 noch nicht gebaut: freie Schotterfläche oder Baustelle
   function bauplatz(s, h) {
     var a = s.ausbau && s.ausbau.dockhalle2, A = WT.DATA.ausbau.dockhalle2;
+    zone('bauplatz', h.x0, h.y0, 0, h.x1, h.y1, a ? h.h : 12);
     if (!a) {
-      fuellen([[h.x0, h.y0, 0], [h.x1, h.y0, 0], [h.x1, h.y1, 0], [h.x0, h.y1, 0]], '#8a8f6e');
-      for (var x = h.x0; x <= h.x1; x += 30) { linie([x, h.y1, 0], [x, h.y1, 9], '#777', 1); linie([x, h.y0, 0], [x, h.y0, 9], '#777', 1); }
-      linie([h.x0, h.y1, 8], [h.x1, h.y1, 8], '#999', 1);
-      schrift('ERWEITERUNGSFLÄCHE', (h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2, 0, 'x', 16, 'rgba(255,255,255,0.55)');
+      bodenRechteck(h.x0, h.y0, h.x1, h.y1, winter ? '#e3e7ea' : '#a59d8a');
+      for (var i = 0; i < 90; i++) {   // Steinchen im Schotter
+        var p = P(h.x0 + zufall(i) * (h.x1 - h.x0), h.y0 + zufall(i + 99) * (h.y1 - h.y0), 0);
+        ctx.fillStyle = i % 3 ? 'rgba(60,50,40,0.22)' : 'rgba(255,255,255,0.25)';
+        ctx.fillRect(p[0], p[1], 2 * K, Math.max(1, K));
+      }
+      ctx.fillStyle = winter ? 'rgba(255,255,255,0.5)' : 'rgba(95,130,70,0.75)';
+      for (var k = 0; k < 16; k++) {   // Gras wächst am Rand
+        var g = P(h.x0 + zufall(k + 300) * (h.x1 - h.x0), k % 2 ? h.y0 + 5 : h.y1 - 5, 0);
+        ctx.beginPath(); ctx.ellipse(g[0], g[1], 10 * K, 3 * K, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      quader(h.x1 - 80, h.y0 + 22, 0, h.x1 - 54, h.y0 + 30, 8, '#2e6f9e');
+      quader(h.x1 - 80, h.y0 + 31, 0, h.x1 - 54, h.y0 + 39, 8, '#b03a2e');
+      for (var r = 0; r < 3; r++) quader(h.x0 + 40, h.y0 + 70 + r * 5, 0, h.x0 + 130, h.y0 + 74 + r * 5, 4, '#7d858c', '#9aa3aa');
       return;
     }
-    var f = I.klemm(1 - (a.fertig - s.woche) / A.wochen, 0, 1), g = h.g;
-    fuellen([[h.x0, h.y0, 0], [h.x1, h.y0, 0], [h.x1, h.y1, 0], [h.x0, h.y1, 0]], '#b4b8bb');
-    fuellen([[g.x0, g.y0, -g.t * f], [g.x1, g.y0, -g.t * f], [g.x1, g.y1, -g.t * f], [g.x0, g.y1, -g.t * f]], '#6b5f50');
+    var f = I.klemm(1 - (a.fertig - s.woche) / A.wochen, 0, 1), gr = h.g;
+    bodenRechteck(h.x0, h.y0, h.x1, h.y1, '#b4b8bb');
+    fuellen([[gr.x0, gr.y0, -gr.t * f], [gr.x1, gr.y0, -gr.t * f], [gr.x1, gr.y1, -gr.t * f], [gr.x0, gr.y1, -gr.t * f]], '#6b5f50');
     var hoch = h.h * I.klemm(f * 1.4 - 0.2, 0, 1);
     if (hoch > 2) {
       for (var xs = h.x0; xs <= h.x1 - 5; xs += 67) {
@@ -736,7 +1373,6 @@
       }
     }
     turmkran(h.x0 + 230, h.y1 + 22, 170, zt.animT * 0.15);
-    schrift('BAUSTELLE · fertig in ' + Math.max(0, a.fertig - s.woche) + ' Wo.', (h.x0 + h.x1) / 2, h.y1 + 8, 0, 'x', 12, '#ffd36b');
   }
 
   function turmkran(x, y, hoch, winkel) {
@@ -751,10 +1387,18 @@
     if (hell < 0.55 && Math.sin(zt.echtT * 3) > 0) { var l = P(x, y, hoch + 8); I.licht({ x: l[0], y: l[1], r: 12, farbe: 'rgba(255,60,40,0.75)' }); }
   }
 
-  /* ---------- Ausrüstungspier mit Kaikran ---------------------------------- */
+  /* ---------- Ausrüstungspier mit Kaikränen --------------------------------- */
+  // Kran 2 kommt mit Dockhalle 2 dazu und bedient das äußere Schiff im Päckchen
+  var KRAENE = [
+    { x: 900, y: -141, h: 250, kai: 0, farbe: '#2f6fb0', dunkel: '#1d4a78', w0: 1.75 },
+    { x: 760, y: -141, h: 225, kai: 1, farbe: '#c0392b', dunkel: '#7d2318', w0: 1.4 }
+  ];
+  function kraeneVon(s) { return s.docks.length > 1 ? KRAENE : KRAENE.slice(0, 1); }
+
   function pier(s) {
     quader(KAI - 2, PIER.y0, -9, PIER.x0, PIER.y1, 2, '#8d9298', '#a5aaaf');
     quader(PIER.x0, PIER.y0, -9, PIER.x1, PIER.y1, 2, '#8d9298', '#a5aaaf');
+    [PIER.y0 + 4, PIER.y0 + 20].forEach(function (y) { linie([PIER.x0, y, 2], [PIER.x1, y, 2], 'rgba(60,64,70,0.7)', 0.8); });   // Kranschienen
     for (var x = PIER.x0 + 10; x < PIER.x1; x += 40) {
       quader(x, PIER.y1 - 5, 2, x + 4, PIER.y1 - 1, 6, '#26292d');
       quader(x + 14, PIER.y1, -8, x + 24, PIER.y1 + 2, 0, '#1b1b1b');
@@ -763,28 +1407,38 @@
       linie([xl, PIER.y0 + 4, 2], [xl, PIER.y0 + 4, 34], '#3a3f44', 1.2);
       if (hell < 0.6) { var l = P(xl, PIER.y0 + 4, 34); I.licht({ x: l[0], y: l[1], r: 40 * K, farbe: 'rgba(255,230,170,0.45)' }); }
     }
-    schrift('AUSRÜSTUNGSPIER', PIER.x0 + 120, PIER.y1, -2, 'x', 9, '#ffffff');
-    kranTurm();
+    zone('pier', KAI - 2, PIER.y0, -9, PIER.x1, PIER.y1, 30);
+    kraeneVon(s).forEach(kranTurm);
   }
-  var KRAN = { x: 900, y: -141, h: 250 };
-  function kranTurm() {
-    quader(KRAN.x - 6, KRAN.y - 6, 2, KRAN.x + 6, KRAN.y + 6, KRAN.h, '#2f6fb0');
-    for (var z = 10; z < KRAN.h; z += 16) linie([KRAN.x + 6, KRAN.y + 6, z], [KRAN.x + 6, KRAN.y - 6, z + 16], '#1d4a78', 1);
+  function kranTurm(k) {
+    quader(k.x - 11, k.y - 9, 2, k.x + 11, k.y + 9, 9, k.dunkel);
+    quader(k.x - 6, k.y - 6, 9, k.x + 6, k.y + 6, k.h, k.farbe);
+    for (var z = 14; z < k.h; z += 16) linie([k.x + 6, k.y + 6, z], [k.x + 6, k.y - 6, z + 16], k.dunkel, 1);
   }
   // Ausleger über den Schiffen (wird nach den Schiffen gezeichnet, er ist höher als sie)
-  function kranAusleger(s) {
-    var arbeit = s.projekte.some(function (p) { return (p.phase === 'ausruestung' || p.phase === 'nachbesserung') && !p.gestoppt; });
-    var w = 1.75 + Math.sin(zt.animT * 0.12) * (arbeit ? 0.45 : 0.05);
-    var cx = Math.cos(w), cy = Math.sin(w), z = KRAN.h + 6;
-    quader(KRAN.x - 9, KRAN.y - 9, KRAN.h, KRAN.x + 9, KRAN.y + 9, KRAN.h + 12, '#2f6fb0', '#e9e5da');
-    linie([KRAN.x - cx * 45, KRAN.y - cy * 45, z], [KRAN.x + cx * 170, KRAN.y + cy * 170, z + 10], '#2f6fb0', 3.2);
-    linie([KRAN.x, KRAN.y, z + 26], [KRAN.x + cx * 170, KRAN.y + cy * 170, z + 10], '#2f6fb0', 1);
-    quader(KRAN.x - cx * 45 - 7, KRAN.y - cy * 45 - 7, z - 10, KRAN.x - cx * 45 + 7, KRAN.y - cy * 45 + 7, z + 4, '#6b6f73');
-    var tx = KRAN.x + cx * 150, ty = KRAN.y + cy * 150;
-    var haken = arbeit ? 70 + Math.sin(zt.animT * 0.5) * 40 : z - 30;
+  function kranAusleger(s, k) {
+    var arbeit = s.projekte.some(function (p) {
+      return (p.phase === 'ausruestung' || p.phase === 'nachbesserung') && !p.gestoppt && (s.docks.length < 2 || (p.kai || 0) === k.kai);
+    });
+    var reich = 170 + k.kai * 35, w = k.w0 + Math.sin(zt.animT * 0.12 + k.kai * 2) * (arbeit ? 0.45 : 0.05);
+    var cx = Math.cos(w), cy = Math.sin(w), z = k.h + 6;
+    quader(k.x - 9, k.y - 9, k.h, k.x + 9, k.y + 9, k.h + 12, k.farbe, '#e9e5da');
+    linie([k.x - cx * 45, k.y - cy * 45, z], [k.x + cx * reich, k.y + cy * reich, z + 10], k.farbe, 3.2);
+    linie([k.x, k.y, z + 26], [k.x + cx * reich, k.y + cy * reich, z + 10], k.farbe, 1);
+    quader(k.x - cx * 45 - 7, k.y - cy * 45 - 7, z - 10, k.x - cx * 45 + 7, k.y - cy * 45 + 7, z + 4, '#6b6f73');
+    var tx = k.x + cx * (reich - 20), ty = k.y + cy * (reich - 20);
+    var haken = arbeit ? 70 + Math.sin(zt.animT * 0.5 + k.kai) * 40 : z - 30;
     linie([tx, ty, z + 8], [tx, ty, haken], '#222', 1);
-    if (arbeit) quader(tx - 7, ty - 6, haken - 12, tx + 7, ty + 6, haken, '#3f7f6a');
-    if (hell < 0.55 && Math.sin(zt.echtT * 3 + 1) > 0) { var l = P(KRAN.x, KRAN.y, z + 18); I.licht({ x: l[0], y: l[1], r: 12, farbe: 'rgba(255,60,40,0.75)' }); }
+    if (arbeit) quader(tx - 7, ty - 6, haken - 12, tx + 7, ty + 6, haken, k.kai ? '#8a6d3b' : '#3f7f6a');
+    if (hell < 0.55 && Math.sin(zt.echtT * 3 + 1 + k.kai) > 0) { var l = P(k.x, k.y, z + 18); I.licht({ x: l[0], y: l[1], r: 12, farbe: 'rgba(255,60,40,0.75)' }); }
+  }
+  // Zwei Schlepper liegen am Ende des Piers bereit
+  function schlepperAmPier() {
+    [1005, 1040].forEach(function (x, i) {
+      var y = -163, b = Math.sin(zt.echtT * 1.4 + i) * 0.5;
+      quader(x - 14, y - 5, WZ + b, x + 14, y + 5, WZ + 6 + b, '#c8402e', '#3b3f44');
+      quader(x - 6, y - 3, WZ + 6 + b, x + 4, y + 3, WZ + 12 + b, '#f0ede4');
+    });
   }
 
   /* ---------- Schiffe im Hafen: Bewegung ----------------------------------- */
@@ -874,6 +1528,7 @@
   function schwimmerZeichnen(e, s) {
     schiffZeichnen(e.m, e.st, true);
     var m = e.m;
+    if (e.p) zone('schiff:' + e.p.id, m.x, m.y - m.B / 2, m.zk, m.x + m.L, m.y + m.B / 2, m.zk + m.f.oben * m.hd);
     // Bugwelle und Kielwasser
     if (e.faehrt) {
       var bw = P(m.x + m.L, m.y, WZ);
@@ -942,44 +1597,108 @@
     });
   }
 
+  /* ---------- Maus: Bereiche zum Überfahren und Anklicken ----------------- */
+  // Merkt sich die Umrisslinie (konvexe Hülle) eines Kastens auf dem Bild
+  function zone(id, x0, y0, z0, x1, y1, z1) {
+    if (spiegel) return;
+    var pts = [];
+    [x0, x1].forEach(function (x) { [y0, y1].forEach(function (y) { [z0, z1].forEach(function (z) { pts.push(P(x, y, z)); }); }); });
+    pts.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    function kreuz(o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); }
+    function haelfte(liste) {
+      var h = [];
+      liste.forEach(function (p) {
+        while (h.length > 1 && kreuz(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop();
+        h.push(p);
+      });
+      return h.slice(0, -1);
+    }
+    zonen.push({ id: id, huelle: haelfte(pts).concat(haelfte(pts.slice().reverse())) });
+  }
+  function innen(poly, x, y) {
+    var drin = false;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var a = poly[i], b = poly[j];
+      if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) drin = !drin;
+    }
+    return drin;
+  }
+  // Oberster Bereich unter dem Mauszeiger (zuletzt gezeichnet = vorn)
+  function treffer(x, y) {
+    for (var i = zonen.length - 1; i >= 0; i--) if (innen(zonen[i].huelle, x, y)) return zonen[i].id;
+    return null;
+  }
+  function markeZeichnen() {
+    zonen.forEach(function (z) {
+      if (z.id !== markiert) return;
+      ctx.save();
+      ctx.beginPath();
+      z.huelle.forEach(function (p, i) { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255,215,110,0.08)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,215,110,0.95)'; ctx.lineWidth = 2; ctx.shadowColor = '#ffcf5a'; ctx.shadowBlur = 8;
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+
   /* ---------- Szene --------------------------------------------------------- */
   function szene(s, dt, tempo, z, wetter) {
     I = WT.Render.intern;
     ctx = I.ctx();
     zt = I.zeit();
+    zTag = z;
+    winter = s.wetter === 'schnee';
+    dA = I.klemm(zt.animT - letzteAnimT, 0, 0.5); letzteAnimT = zt.animT;
+    leute = Object.keys(s.personal).reduce(function (a, g) { return a + s.personal[g].stamm + s.personal[g].leih; }, 0);
+    zonen = [];
     einpassen();
     sonneSetzen(z);
     var aus = ausdocken(s, dt);
     var liste = schwimmer(s, dt, tempo, aus, z);
+    var kraene = kraeneVon(s);
 
+    if (!haeuser) siedlungAnlegen();
     horizont(wetter);
-    boden(s, wetter);
+    ruheEbenen(s, wetter);
+    ebeneZeigen(0);
     wellen();
-    binnenschiff(dt);
-    hinterland(s);
+    emsVerkehr(dt);
+    stadtVerkehrHinten();
+    ebeneZeigen(1);
+    schornsteinRauch();
     wolkenSchattenZeichnen(dt, wetter);
-    schattenStart();
-    HALLEN.forEach(function (h, i) { if (i < s.docks.length) schattenKasten(h.x0, h.y0, h.x1, h.y1, h.h * 0.7); });
-    schattenKasten(FERTIGUNG.x0, FERTIGUNG.y0, FERTIGUNG.x1, FERTIGUNG.y1, FERTIGUNG.h + 8);
-    schattenKasten(SOZIAL.x0, SOZIAL.y0, SOZIAL.x1, SOZIAL.y1, SOZIAL.h);
-    schattenKasten(KRAN.x - 6, KRAN.y - 6, KRAN.x + 6, KRAN.y + 6, KRAN.h);
-    schattenZeigen();
     spiegelbilder(liste);
+    werftVerkehr(s);
 
+    zaun(TOR_X, GELAENDE.ecke, TOR_X, 343);
+    zaun(TOR_X, GELAENDE.ecke, GELAENDE.knick, GELAENDE.ecke);
+    zaun(GELAENDE.knick, Math.max(GELAENDE.y0, HORIZONT - GELAENDE.knick + 6), GELAENDE.knick, GELAENDE.ecke);
+    for (var b = 0; b < 9; b++) baum(-420 + b * 31 + zufall(b) * 8, 120 + zufall(b + 9) * 55, 9 + zufall(b + 3) * 3);
+    verwaltung(s);
+    pfoertner(dt);
+    kantine(s);
     sozialgebaeude(s);
-    halle(s, 0, aus);
-    var hallenSchiff1 = s.projekte.some(function (p) { return p.phase === 'dock' && p.dock === 0 && I.aktiv(p, 'dock'); });
-    blocktransporter(0, 160 + (Math.sin(zt.animT * 0.35) + 1) / 2 * 360, STRASSE[0], hallenSchiff1 && Math.cos(zt.animT * 0.35) > 0);
+    schlepperAmPier();
     pier(s);
+    beweglichZeichnen(0);
+    halle(s, 0, aus);
+    beweglichZeichnen(1);
     liste.forEach(function (e) { if (e.m.y < 190) schwimmerZeichnen(e, s); });
-    kranAusleger(s);
+    kraene.forEach(function (k) { kranAusleger(s, k); });
     halle(s, 1, aus);
     liste.forEach(function (e) { if (e.m.y >= 190) schwimmerZeichnen(e, s); });
-    var hallenSchiff2 = s.projekte.some(function (p) { return p.phase === 'dock' && p.dock === 1 && I.aktiv(p, 'dock'); });
-    blocktransporter(1, 160 + (Math.sin(zt.animT * 0.3 + 2) + 1) / 2 * 360, STRASSE[1], hallenSchiff2 && Math.cos(zt.animT * 0.3 + 2) > 0);
+    beweglichZeichnen(2);
     blocklager(s);
     stahllager(s);
     fertigung(s);
+    beweglichZeichnen(3);
+    zaun(TOR_X, 377, TOR_X, GELAENDE.y1);
+    zaun(TOR_X, GELAENDE.y1, KAI, GELAENDE.y1);
+    for (var x = TOR_X + 20; x < KAI; x += 46) baum(x + zufall(x) * 10, GELAENDE.y1 + 10, 9 + zufall(x + 1) * 3);
+    siedlungVorn();
+    hallenUmriss = zonen.filter(function (z) { return z.id.indexOf('halle:') === 0; }).map(function (z) { return z.huelle; });
+    markeZeichnen();
     beschriftung(liste, s, aus);
   }
 
@@ -987,7 +1706,7 @@
   // Wo Texte zu Signalen erscheinen
   function ort(name) {
     if (!I) { I = WT.Render.intern; ctx = I.ctx(); einpassen(); }
-    if (name === 'fertigung') return P(80, 420, 90);
+    if (name === 'fertigung') return P(65, 440, 90);
     if (name === 'dock') return P(400, 140, 150);
     return P(860, -60, 150);
   }
@@ -1002,5 +1721,6 @@
     }
   }
 
-  WT.RenderIso = { szene: szene, ort: ort, signal: signal };
+  WT.RenderIso = { szene: szene, ort: ort, signal: signal, treffer: treffer,
+    markieren: function (id) { markiert = id; } };
 })(typeof window !== 'undefined' ? window : globalThis);

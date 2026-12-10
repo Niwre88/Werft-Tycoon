@@ -1402,6 +1402,8 @@
 
   WT.Render = { init: init, zeichne: zeichne, signale: signale, blockiert: blockiert, groesse: groesse,
     halleZeigen: halleZeigen, ansicht: function () { return ansicht; },
+    // Mausposition in Bild-Koordinaten (wie beim Zeichnen)
+    punkt: function (ev) { var r = cv.getBoundingClientRect(); return { x: LI + (ev.clientX - r.left) / r.width * W, y: (ev.clientY - r.top) / r.height * H }; },
     modus: function (m) { if (m === 'iso' || m === 'seite') modus = m; return modus; } };
 
   // Hilfen für die Schrägansicht (render-iso.js): gemeinsamer Himmel, Partikel, Licht, Figuren
