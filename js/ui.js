@@ -169,9 +169,10 @@
       case 'weiter':
         M.weiter();
         break;
-      case 'stoerfall':      // Schrägansicht: hinzeigen (anklicken muss man im Bild), Seitenansicht: direkt beheben
+      case 'stoerfall':      // Eingreifen: Schrägansicht fährt zur Stelle (damit man sieht, wo es war), Störfall ist behoben
         if (WT.Render.modus() === 'iso' && M.stand().stoerfall) { WT.RenderIso.kamera.fokus(M.stand().stoerfall.ort); kameraGeaendert(); }
-        else M.stoerfallBeheben();
+        tippZeigen(null);
+        M.stoerfallBeheben();
         break;
       case 'einklappen':     // Entscheidung kurz wegklappen, Spiel bleibt pausiert
         eingeklappt = true;
@@ -757,6 +758,10 @@
     }, { passive: false });
     cv.addEventListener('touchend', function (ev) { finger = ev.touches.length ? fingerStand(ev) : null; kameraGeaendert(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && tipp) tippZeigen(null); });
+    // Fest geöffnetes Fenster: Klick irgendwo daneben (außerhalb des Werftbilds) schließt es
+    document.addEventListener('click', function (ev) {
+      if (tipp && tipp.fest && ev.target !== cv && !box.contains(ev.target)) tippZeigen(null);
+    });
     // Knöpfe + / − / Gesamtansicht unten rechts im Werftbild
     var knoepfe = document.createElement('div');
     knoepfe.id = 'kamera';
@@ -788,9 +793,10 @@
     el.tipp.className = neu.fest ? 'fest' : '';
     // neben den Mauszeiger, aber innerhalb des Werftbilds
     var b = $('buehne').getBoundingClientRect(), w = el.tipp.offsetWidth, h = el.tipp.offsetHeight;
+    var bildHoehe = $('werft').offsetHeight;   // nur das Werftbild, nicht die Zeitleiste darunter
     var x = neu.x - b.left + 16, y = neu.y - b.top + 16;
     if (x + w > b.width - 6) x = neu.x - b.left - w - 16;
-    if (y + h > b.height - 6) y = Math.max(6, b.height - h - 6);
+    if (y + h > bildHoehe - 6) y = Math.max(6, bildHoehe - h - 6);
     el.tipp.style.left = Math.max(6, x) + 'px';
     el.tipp.style.top = y + 'px';
   }
@@ -896,8 +902,8 @@
       box.classList.toggle('versteckt', !info);
       if (info) {
         box.querySelector('b').textContent = info.titel + '!';
-        box.querySelector('button').textContent = WT.Render.modus() === 'iso' ? 'Wo? Zeigen' : 'Eingreifen';
-        box.title = WT.Render.modus() === 'iso' ? 'Klick im Werftbild auf das blinkende Warnzeichen oder das Gebäude.' : '';
+        box.querySelector('button').textContent = 'Eingreifen';
+        box.title = WT.Render.modus() === 'iso' ? 'Behebt den Störfall. Geht auch per Klick aufs blinkende Warnzeichen im Werftbild.' : '';
       }
     }
     if (info) box.querySelector('.uhr i').style.width = Math.round(anteil * 100) + '%';
