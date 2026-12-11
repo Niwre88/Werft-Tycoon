@@ -56,7 +56,8 @@ button.leise { background: transparent; }
 main { display: grid; grid-template-rows: auto 1fr; min-height: 0; }
 #buehne { position: relative; background: #0a0f14; }
 /* Volle Breite; die Szene wird auf breiten Bildschirmen seitlich erweitert statt schwarzer Ränder */
-#werft { display: block; width: 100%; height: min(46vh, calc(100vw * 520 / 1280)); }
+#werft { display: block; width: 100%; height: min(46vh, calc(100vw * 520 / 1280)); position: relative; z-index: 1; }
+#werft3d { position: absolute; display: block; }   /* 3D-Bild liegt unter der 2D-Fläche mit Funken und Texten */
 #pause-hinweis {
   position: absolute; top: 10px; left: 50%; transform: translateX(-50%); max-width: 92%;
   background: rgba(10,15,20,0.85); color: var(--gelb); border-radius: 8px; padding: 4px 12px;
@@ -183,7 +184,7 @@ table.personal td { padding: 4px; border-top: 1px solid var(--linie); }
 
 /* Minispiel Emsfahrt: ganzer Bildschirm über allem */
 #emsfahrt { position: fixed; inset: 0; z-index: 30; background: #2f6f96; touch-action: none; user-select: none; }
-#emsfahrt canvas { width: 100%; height: 100%; display: block; }
+#emsfahrt canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #emsfahrt .ems-knoepfe { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 14px; pointer-events: none; }
 #emsfahrt .ems-knoepfe button { pointer-events: auto; }
 #emsfahrt [data-ems=links], #emsfahrt [data-ems=rechts] { width: 84px; height: 84px; font-size: 30px; border-radius: 50%; background: rgba(10,15,20,0.55); border: 2px solid rgba(255,255,255,0.35); color: #fff; }
@@ -293,6 +294,8 @@ table.personal td { padding: 4px; border-top: 1px solid var(--linie); }
 #werft { touch-action: pan-y; }
 #kamera { position: absolute; right: 8px; bottom: 52px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
 #kamera button { width: 30px; height: 30px; padding: 0; font-size: 18px; font-weight: 700; line-height: 1; background: rgba(10,15,20,0.8); }
+#kamera .dreh { display: none; }
+#kamera.mit-drehen .dreh { display: block; }
 @media (max-width: 700px) { #kamera { right: 4px; bottom: 44px; } #kamera button { width: 26px; height: 26px; font-size: 15px; } }
 
 /* Werftbild: Hinweis beim Überfahren, Einstellungen beim Klick */

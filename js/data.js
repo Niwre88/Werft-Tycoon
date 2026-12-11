@@ -21,7 +21,7 @@
     // Entscheidungen pausieren immer; die automatischen Pausen hier lassen sich abschalten.
     einstellungen: {
       stufe: 'normal',        // Schwierigkeit, gilt ab dem nächsten Neustart
-      ansicht: 'iso',         // 'iso' = Schrägansicht von oben, 'seite' = Seitenansicht
+      ansicht: '3d',          // '3d' = 3D-Werft, 'iso' = Schrägansicht von oben, 'seite' = Seitenansicht
       ton: true,
       geraeusche: true,       // leise Werftgeräusche: Schweißen, Möwen
       lautstaerke: 0.6,

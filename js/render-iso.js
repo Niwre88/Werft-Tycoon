@@ -304,6 +304,24 @@
     if (aus.length > 2) fuellen(aus, farbe);
   }
 
+  // Straßen, Wege und Parkplätze als Rechtecke [x0, y0, x1, y1] (auch für die 3D-Ansicht)
+  function strassen() {
+    var H0 = HORIZONT;
+    return [[H0 - STRASSE[1], STRASSE[1] - 11, KAI, STRASSE[1] + 11],
+      [150, STRASSE[0] - 10, KAI, STRASSE[0] + 10],
+      [GASSE - 8, HINTEN - 9, GASSE + 8, STRASSE[1]],
+      [GASSE - 8, HINTEN - 9, PIERWEG + 8, HINTEN + 9],
+      [PIERWEG - 8, STADT - 11, PIERWEG + 8, HINTEN + 9],
+      [PIERWEG - 8, DEICH.y - 6, PIERWEG + 8, KANAL.y0 - 2],
+      [PIERWEG - 8, KANAL.y1 + 2, PIERWEG + 8, STADT - 11],
+      [H0 - STADT, STADT - 11, PIERWEG + 8, STADT + 11],
+      [H0 - VORSTADT, VORSTADT - 10, KAI, VORSTADT + 10],
+      [TOR_X - 48, 150, TOR_X - 32, VORSTADT],
+      [PARKPLATZ.x0, PARKPLATZ.y0, PARKPLATZ.x1, PARKPLATZ.y1],
+      [160, -124, 600, -52]
+    ];
+  }
+
   function boden(s, wetter) {
     var nass = wetter.draussen < 0.9 && !winter;
     var wiese = winter ? '#dfe6ea' : '#6f8a57', beton = winter ? '#dde3e7' : (nass ? '#73797f' : '#9097a0');
@@ -340,19 +358,7 @@
     bodenRechteck(G.x0, G.y1 - 12, G.x1, G.y1, rasen);
     bodenRechteck(G.x0, G.y1 + 2, KAI, VORSTADT - 12, rasen);
     // Straßen, Wege und Parkplätze
-    [[H0 - STRASSE[1], STRASSE[1] - 11, KAI, STRASSE[1] + 11],
-      [150, STRASSE[0] - 10, KAI, STRASSE[0] + 10],
-      [GASSE - 8, HINTEN - 9, GASSE + 8, STRASSE[1]],
-      [GASSE - 8, HINTEN - 9, PIERWEG + 8, HINTEN + 9],
-      [PIERWEG - 8, STADT - 11, PIERWEG + 8, HINTEN + 9],
-      [PIERWEG - 8, DEICH.y - 6, PIERWEG + 8, KANAL.y0 - 2],
-      [PIERWEG - 8, KANAL.y1 + 2, PIERWEG + 8, STADT - 11],
-      [H0 - STADT, STADT - 11, PIERWEG + 8, STADT + 11],
-      [H0 - VORSTADT, VORSTADT - 10, KAI, VORSTADT + 10],
-      [TOR_X - 48, 150, TOR_X - 32, VORSTADT],
-      [PARKPLATZ.x0, PARKPLATZ.y0, PARKPLATZ.x1, PARKPLATZ.y1],
-      [160, -124, 600, -52]
-    ].forEach(function (r) { bodenRechteck(r[0], r[1], r[2], r[3], teer); });
+    strassen().forEach(function (r) { bodenRechteck(r[0], r[1], r[2], r[3], teer); });
     parkLinien(PARKPLATZ.x0 + 4, PARKPLATZ.y0 + 4, 13, 4, 37);
     parkLinien(165, -120, 28, 2, 42);
     ctx.setLineDash([10 * K, 10 * K]);
@@ -882,19 +888,20 @@
     if (k === 3) ebenenLicht.forEach(function (l) { I.lichtFlaeche(l); });
   }
 
-  function stadtVerkehrHinten() {
-    stadtVerkehr(STADT, [
-      { weg: [[HORIZONT - STADT + 4, STADT + 5], [PIERWEG + 3, STADT + 5], [PIERWEG + 3, -80]], v: 34, versatz: 0 },
-      { weg: [[HORIZONT - STADT + 4, STADT + 5], [PIERWEG + 3, STADT + 5], [PIERWEG + 3, -80]], v: 30, versatz: 520 },
-      { weg: [[PIERWEG - 3, -80], [PIERWEG - 3, STADT - 5], [HORIZONT - STADT + 4, STADT - 5]], v: 32, versatz: 260 },
-      { weg: [[PIERWEG - 3, -80], [PIERWEG - 3, STADT - 5], [HORIZONT - STADT + 4, STADT - 5]], v: 36, versatz: 720 }
-    ]);
-  }
+  // Autos auf den Wohnstraßen: erster bzw. letzter Punkt liegt am Horizont (die 3D-Ansicht verlängert ihn)
+  var STADT_WEGE = [
+    { weg: [[HORIZONT - STADT + 4, STADT + 5], [PIERWEG + 3, STADT + 5], [PIERWEG + 3, -80]], v: 34, versatz: 0 },
+    { weg: [[HORIZONT - STADT + 4, STADT + 5], [PIERWEG + 3, STADT + 5], [PIERWEG + 3, -80]], v: 30, versatz: 520 },
+    { weg: [[PIERWEG - 3, -80], [PIERWEG - 3, STADT - 5], [HORIZONT - STADT + 4, STADT - 5]], v: 32, versatz: 260 },
+    { weg: [[PIERWEG - 3, -80], [PIERWEG - 3, STADT - 5], [HORIZONT - STADT + 4, STADT - 5]], v: 36, versatz: 720 }
+  ];
+  var VORSTADT_WEGE = [
+    { weg: [[HORIZONT - VORSTADT + 4, VORSTADT - 5], [KAI - 10, VORSTADT - 5]], v: 30, versatz: 300 },
+    { weg: [[KAI - 10, VORSTADT + 5], [HORIZONT - VORSTADT + 4, VORSTADT + 5]], v: 34, versatz: 100 }
+  ];
+  function stadtVerkehrHinten() { stadtVerkehr(STADT, STADT_WEGE); }
   function siedlungVorn() {
-    stadtVerkehr(VORSTADT, [
-      { weg: [[HORIZONT - VORSTADT + 4, VORSTADT - 5], [KAI - 10, VORSTADT - 5]], v: 30, versatz: 300 },
-      { weg: [[KAI - 10, VORSTADT + 5], [HORIZONT - VORSTADT + 4, VORSTADT + 5]], v: 34, versatz: 100 }
-    ]);
+    stadtVerkehr(VORSTADT, VORSTADT_WEGE);
     ebeneZeigen(3);
   }
 
@@ -1001,7 +1008,8 @@
   }
 
   // Gabelstapler mit Fahrerschutzdach, Hubmast und Gabeln. last: Farbe der Ladung oder null
-  function stapler(f, last) {
+  function stapler(f, last) { teile(f, staplerTeile(last)); }
+  function staplerTeile(last) {
     var gabel = last ? 3 : 1.5, dunkel = '#2a2a2a';
     var L = raeder([-4, 5], 4.5, 2).concat([
       [-8, -4.5, 2, 7, 4.5, 7, '#e8a317', '#f0b52a'], [-9.5, -4.5, 2, -6, 4.5, 9.5, '#3a3f44'],
@@ -1009,32 +1017,39 @@
       [-4, -4.2, 7, -3.3, -3.5, 15.5, dunkel], [-4, 3.5, 7, -3.3, 4.2, 15.5, dunkel], [3, -4.2, 7, 3.7, -3.5, 15.5, dunkel], [3, 3.5, 7, 3.7, 4.2, 15.5, dunkel],
       [-4.5, -4.5, 15.5, 4, 4.5, 16.3, dunkel]]);
     if (last) L.push([9, -4.5, gabel + 0.8, 17, 4.5, gabel + 5, last, I.mischenHex(last, '#ffffff', 0.25)]);
-    teile(f, L);
+    return L;
   }
   // Selbstfahrender Schwerlasttransporter mit vielen Rädern, bringt Blöcke in die Halle
-  function blockwagen(f, block) {
+  function blockwagen(f, block) { teile(f, blockwagenTeile(block)); }
+  function blockwagenTeile(block) {
     var L = [];
     for (var u = -20; u <= 20; u += 8) L.push([u - 2.5, -10, 0, u + 2.5, -7.5, 3.5, '#1d1f22'], [u - 2.5, 7.5, 0, u + 2.5, 10, 3.5, '#1d1f22']);
     L.push([-24, -9.5, 2.5, 24, 9.5, 6, '#3c4650', '#56616c'], [24, -6, 2.5, 29, 6, 11, '#e0b020', '#e9c449']);
     if (block) L.push([-19, -9.5, 6, 19, 9.5, 24, '#8b7262', '#a08676']);
-    teile(f, L);
+    return L;
   }
   // Lastwagen. ladung: 'stahl', 'container' oder null
   function lkw(f, farbe, ladung) {
+    teile(f, lkwTeile(farbe, ladung));
+    scheinwerfer(f, 31.5, 5);
+  }
+  function lkwTeile(farbe, ladung) {
     var L = raeder([-14, 24], 6, 2.6).concat([[-24, -6, 3, 20, 6, 5.5, '#4a4f55'], [21, -6.5, 2.5, 31, 6.5, 16, farbe, I.mischenHex(farbe, '#ffffff', 0.2)],
       [30.6, -5.5, 9.5, 31.3, 5.5, 14.5, '#2c3e50']]);
     if (ladung === 'stahl') L.push([-22, -5.5, 5.5, 18, 5.5, 10, '#6f777e', '#9aa3aa']);
     if (ladung === 'container') L.push([-23, -6, 5.5, 19, 6, 21, '#2e6f9e', '#3f86b8']);
-    teile(f, L);
-    scheinwerfer(f, 31.5, 5);
+    return L;
   }
   // Auto. einfach: geparkt, ohne Räder (spart Rechenzeit)
   function pkw(f, farbe, einfach) {
     if (f.x + f.y < HORIZONT + 6) return;
+    teile(f, pkwTeile(farbe, einfach));
+    if (f.licht) scheinwerfer(f, 9.5, 3.5);
+  }
+  function pkwTeile(farbe, einfach) {
     var hell2 = I.mischenHex(farbe, '#ffffff', 0.2);
     var L = [[-9, -4, 1.5, 9, 4, 5.2, farbe, hell2], [-5, -3.6, 5.2, 4, 3.6, 8.2, '#2c3e50'], [-4.6, -3.6, 8.2, 3.4, 3.6, 9, farbe, hell2]];
-    teile(f, einfach ? L : raeder([-5.5, 5.5], 4, 1.8).concat(L));
-    if (f.licht) scheinwerfer(f, 9.5, 3.5);
+    return einfach ? L : raeder([-5.5, 5.5], 4, 1.8).concat(L);
   }
   function scheinwerfer(f, u, z) {
     if (hell > 0.55) return;
@@ -2118,7 +2133,23 @@
     }
   }
 
-  WT.RenderIso = { szene: szene, ort: ort, signal: signal, treffer: treffer, stoerfallTreffer: stoerfallTreffer,
+  // Maße und Hilfen für die 3D-Ansicht (render-3d.js): beide Ansichten zeigen dieselbe Werft
+  function weltFuer3D() {
+    I = I || WT.Render.intern;
+    if (!haeuser) siedlungAnlegen();
+    return { WZ: WZ, KAI: KAI, UFER: UFER, HALLEN: HALLEN, GELAENDE: GELAENDE, TOR_X: TOR_X, FERTIGUNG: FERTIGUNG,
+      SOZIAL: SOZIAL, KANTINE: KANTINE, VERWALTUNG: VERWALTUNG, LAGER: LAGER, STAHL: STAHL, CONTAINER: CONTAINER,
+      PIER: PIER, PIER_X: PIER_X, AUSSER: AUSSER, KRAENE: KRAENE, KANAL: KANAL, DEICH: DEICH, VORSTADT: VORSTADT,
+      PARKPLATZ: PARKPLATZ, ROH: ROH, haeuser: haeuser, strassen: strassen(), masse: masse, breite: breite, kielSchwimmend: kielSchwimmend,
+      liegeY: liegeY, amPier: amPier, kraeneVon: kraeneVon,
+      // für Fahrzeuge, Leute und Verkehr (render-3d-leben.js)
+      HORIZONT: HORIZONT, STADT: STADT, PIERWEG: PIERWEG, WEGE: WEGE, GAENGE: GAENGE, GANG_HELM: GANG_HELM, LATERNEN: LATERNEN,
+      STADT_WEGE: STADT_WEGE, VORSTADT_WEGE: VORSTADT_WEGE, SCHAFE: SCHAFE, MOEWEN: MOEWEN, BOJEN: BOJEN, VERKEHR: VERKEHR,
+      BOOTE: BOOTE, AUTO: AUTO, schafHoehe: schafHoehe, wegLaenge: wegLaenge, wegPunkt: wegPunkt, pendel: pendel,
+      staplerTeile: staplerTeile, blockwagenTeile: blockwagenTeile, lkwTeile: lkwTeile, pkwTeile: pkwTeile };
+  }
+
+  WT.RenderIso = { szene: szene, ort: ort, signal: signal, treffer: treffer, stoerfallTreffer: stoerfallTreffer, welt: weltFuer3D,
     markieren: function (id) { markiert = id; },
     kamera: { zoomen: zoomen, schieben: schieben, fokus: fokus, ganz: ganz, zoom: function () { return kam.zz; } } };
 })(typeof window !== 'undefined' ? window : globalThis);
