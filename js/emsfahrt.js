@@ -102,7 +102,6 @@
   var w = null, z = null, bild = null, zuletzt = 0, steuer = 0, tasten = {}, finger = 0;
   var phase = 'start', startUhr = 0, pausiert = false, fertigMeldung = null, ergebnisText = '';
   var wackeln = 0, spur = [], schriften = [], zuschauer = [], felder = [];
-  var drei = false, schilder = [], gegruesst = false;   // drei: Fahrt wird in 3D gezeichnet (emsfahrt-3d.js)
 
   function offen() { return !!box; }
   function klang(n) { if (WT.Sound) WT.Sound.spiele(n); }
@@ -111,7 +110,7 @@
     if (box) return;
     w = welt(werte); z = neuerZustand(w);
     fertigMeldung = fertig; phase = 'start'; startUhr = 3.2; pausiert = false; ergebnisText = '';
-    spur = []; schriften = []; tasten = {}; finger = 0; steuer = 0; wackeln = 0; schilder = []; gegruesst = false;
+    spur = []; schriften = []; tasten = {}; finger = 0; steuer = 0; wackeln = 0;
     var r = zufallVon(werte.saat + 7);
     zuschauer = [];
     [[60, 380], [w.bruecke - 160, w.bruecke + 160], [w.ende - 260, w.ende - 40]].forEach(function (b) {
@@ -122,17 +121,13 @@
 
     box = document.createElement('div');
     box.id = 'emsfahrt';
-    box.innerHTML = '<canvas class="ems-3d"></canvas><canvas></canvas>' +
+    box.innerHTML = '<canvas></canvas>' +
       '<div class="ems-knoepfe"><button data-ems="links" aria-label="Nach links steuern">◀</button>' +
       '<button data-ems="lotse" class="leise">Lotsen übernehmen</button>' +
       '<button data-ems="rechts" aria-label="Nach rechts steuern">▶</button></div>' +
       '<div class="ems-ende versteckt"><h2></h2><p></p><button class="aktiv" data-ems="weiter">Weiter</button></div>';
     document.body.appendChild(box);
-    cv = box.querySelector('canvas:not(.ems-3d)'); ctx = cv.getContext('2d');
-    // In der 3D-Ansicht fährt man auch hier in 3D; sonst (oder ohne WebGL) bleibt es bei der Draufsicht
-    var cv3 = box.querySelector('.ems-3d');
-    drei = !!(WT.Emsfahrt3D && WT.Render && WT.Render.modus() === '3d' && WT.Emsfahrt3D.starten(cv3, w));
-    if (!drei) cv3.remove();
+    cv = box.querySelector('canvas'); ctx = cv.getContext('2d');
     groesse();
     root.addEventListener('resize', groesse);
     root.addEventListener('keydown', tasteRunter, true);
@@ -150,8 +145,6 @@
     root.removeEventListener('keydown', tasteRunter, true);
     root.removeEventListener('keyup', tasteHoch, true);
     root.cancelAnimationFrame(bild);
-    if (drei) WT.Emsfahrt3D.schliessen();
-    drei = false;
     if (box) box.remove();
     box = null;
   }
@@ -213,7 +206,6 @@
       for (var n = Math.ceil(dt / (1 / 120)), i = 0; i < n; i++) {
         if (schritt(w, z, dt / n, steuer)) { klang('schrammen'); wackeln = 0.5; schriften.push({ t: 1.6, text: 'Grundberührung!' }); }
       }
-      if (!gegruesst && z.y > w.bruecke - 260) { gegruesst = true; klang('horn'); }   // Gruß an die Leute auf der Brücke
       if (z.fertig) beenden({ beruehrungen: z.beruehrungen });
     }
     if (phase === 'ende' && z.y < w.ende + 400) z.y += TEMPO * dt * 0.5;   // nach dem Ziel noch ein Stück weiterfahren
@@ -254,29 +246,10 @@
   }
 
   function zeichnen(dt) {
-    var wind = windJetzt(w, z.t);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (drei) {   // Landschaft und Schiff kommen aus emsfahrt-3d.js, hier nur Anzeigen darüber
-      ctx.clearRect(0, 0, W, H);
-      schilder = WT.Emsfahrt3D.zeichnen(w, z, { phase: phase, start: startUhr, wackeln: wackeln, dt: dt, wind: wind });
-      schilder.forEach(function (s) { text(s.text, s.x, s.y, 14, '#fff'); });
-      if (z.kontakt > 0) {   // roter Rand bei Grundberührung
-        var g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.7);
-        g.addColorStop(0, 'rgba(255,60,40,0)'); g.addColorStop(1, 'rgba(255,60,40,' + (z.kontakt * 1.2).toFixed(2) + ')');
-        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      }
-    } else landschaft(dt, wind);
-    wetterUndHud(wind);
-    schriften.forEach(function (s) { text(s.text, W / 2, H * 0.45 - (1.6 - s.t) * 30, 26, '#ff8a7a'); });
-    if (phase === 'start') text(startUhr > 0.6 ? String(Math.ceil(startUhr - 0.2)) : 'Leinen los!', W / 2, H * 0.42, 56, '#ffd36b');
-    if (pausiert) text('Pause – Leertaste zum Weiterfahren', W / 2, H * 0.42, 24, '#ffd36b');
-  }
-
-  // Draufsicht (ohne 3D): Land, Fluss, Bauwerke, Schiff
-  function landschaft(dt, wind) {
-    var v = w.werte;
+    var v = w.werte, D = dpr;
     ppm = Math.min(W / 430, H / 420);
     kameraX += ((z.x * 0.55 + w.mitte(z.y + 120) * 0.45) - kameraX) * Math.min(1, dt * 3 || 1);
+    ctx.setTransform(D, 0, 0, D, 0, 0);
     if (wackeln > 0) ctx.translate((Math.random() - 0.5) * 8 * wackeln, (Math.random() - 0.5) * 8 * wackeln);
     var y0 = z.y - (H * 0.3) / ppm - 40, y1 = z.y + (H * 0.7) / ppm + 40;
 
@@ -295,6 +268,7 @@
     flaecheZwischen(0, 0, y0, y1, '#2f6f96');                                            // Fahrrinne
     // Wellen ziehen mit dem Wind
     ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.2;
+    var wind = windJetzt(w, z.t);
     for (var i = 0; i < 40; i++) {
       var wy = Math.floor(y0 / 40) * 40 + i * 40, wx = w.mitte(wy) + ((i * 53 + z.t * 12 * wind) % 160) - 80;
       ctx.beginPath(); ctx.moveTo(sx(wx), sy(wy)); ctx.lineTo(sx(wx + 10 + Math.abs(wind) * 14), sy(wy)); ctx.stroke();
@@ -331,6 +305,10 @@
     ctx.globalAlpha = 1;
 
     zeichneSchiff();
+    wetterUndHud(wind);
+    schriften.forEach(function (s) { text(s.text, W / 2, H * 0.45 - (1.6 - s.t) * 30, 26, '#ff8a7a'); });
+    if (phase === 'start') text(startUhr > 0.6 ? String(Math.ceil(startUhr - 0.2)) : 'Leinen los!', W / 2, H * 0.42, 56, '#ffd36b');
+    if (pausiert) text('Pause – Leertaste zum Weiterfahren', W / 2, H * 0.42, 24, '#ffd36b');
   }
 
   function zeichneSchleuse(y0) {
@@ -407,7 +385,7 @@
 
   function wetterUndHud(wind) {
     var v = w.werte;
-    if (v.wetter === 'nebel' && !drei) {   // Nebel verdeckt (in 3D macht das der Nebel der Szene), was weiter vorn kommt
+    if (v.wetter === 'nebel') {   // Nebel verdeckt, was weiter vorn kommt
       var g = ctx.createLinearGradient(0, 0, 0, H * 0.75);
       g.addColorStop(0, 'rgba(205,212,218,0.97)'); g.addColorStop(0.55, 'rgba(205,212,218,0.75)'); g.addColorStop(1, 'rgba(205,212,218,0)');
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -444,6 +422,5 @@
     if (W > 640) ctx.fillText('← → oder A/D lenken · Leertaste Pause', W - 12, 84);
   }
 
-  WT.Emsfahrt = { starten: starten, offen: offen, welt: welt, schritt: schritt, neuerZustand: neuerZustand, simuliere: simuliere, autopilot: autopilot,
-    zufallVon: zufallVon, TEMPO: TEMPO, FLACH: FLACH, SCHLEUSE: SCHLEUSE };
+  WT.Emsfahrt = { starten: starten, offen: offen, welt: welt, schritt: schritt, neuerZustand: neuerZustand, simuliere: simuliere, autopilot: autopilot };
 })(typeof window !== 'undefined' ? window : globalThis);

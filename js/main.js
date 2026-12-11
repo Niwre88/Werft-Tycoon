@@ -5,8 +5,8 @@
   'use strict';
   var WT = root.WT = root.WT || {};
   var D = WT.DATA, L = WT.Logic;
-  var SPEICHER = 'werftTycoon3d.spielstand.v' + D.version;
-  var EINSTELLUNGEN = 'werftTycoon3d.einstellungen';   // eigene Plätze: die 2D-Fassung im selben Browser bleibt unberührt
+  var SPEICHER = 'werftTycoon.spielstand.v' + D.version;
+  var EINSTELLUNGEN = 'werftTycoon.einstellungen';
 
   var stand = null;
   var tempo = 1;
@@ -71,7 +71,7 @@
   function laden() {
     try {
       // Spielstände älterer Versionen passen nicht mehr zur Logik -> aufräumen
-      for (var v = 1; v < D.version; v++) localStorage.removeItem('werftTycoon3d.spielstand.v' + v);
+      for (var v = 1; v < D.version; v++) localStorage.removeItem('werftTycoon.spielstand.v' + v);
       var roh = localStorage.getItem(SPEICHER);
       if (!roh) return null;
       var s = JSON.parse(roh);
@@ -225,7 +225,7 @@
     }
     WT.UI.tempoAnzeigen(tempo, pausiert(), pauseGrund, !halt && eiltGerade());
     stoerfallUhr(dt, halt);
-    if (!WT.Emsfahrt.offen()) WT.Render.zeichne(stand, dt, halt ? 0 : tempo);   // das Minispiel deckt die Werft ganz ab
+    WT.Render.zeichne(stand, dt, halt ? 0 : tempo);
     window.requestAnimationFrame(bild);
   }
 
@@ -252,7 +252,7 @@
       if (e.key === '2') tempoSetzen(2);
       if (e.key === '4') tempoSetzen(4);
       if (e.key === 'v' || e.key === 'V') { var b = document.querySelector('[data-aktion=ansicht]'); if (b) b.click(); }
-      var zoom = { '+': 'rein', '-': 'raus', '0': 'ganz', q: 'links', Q: 'links', e: 'rechts', E: 'rechts' }[e.key];
+      var zoom = { '+': 'rein', '-': 'raus', '0': 'ganz' }[e.key];
       if (zoom) { var z = document.querySelector('[data-aktion=zoom][data-wert=' + zoom + ']'); if (z) z.click(); }
     });
 

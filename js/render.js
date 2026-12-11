@@ -86,7 +86,7 @@
   var stapellauf = null;
   var stapelWarte = [];   // zweites Ausdocken wartet, bis das erste fertig ist
   var ansicht = 0;        // welche Dockhalle aufgeschnitten gezeigt wird (0 = Halle 1, 1 = Halle 2)
-  var modus = 'iso';      // '3d' = 3D-Ansicht (render-3d.js), 'iso' = Schrägansicht (render-iso.js), 'seite' = Seitenansicht
+  var modus = 'iso';      // 'iso' = Schrägansicht von oben (render-iso.js), 'seite' = Seitenansicht
   var blitz = 0, wackeln = 0, blitzPfad = null;
 
   /* ---------- Hilfen ---------------------------------------------------- */
@@ -226,8 +226,7 @@
     return { phase: phase, hoehe: hoehe, hell: klemm((hoehe + 0.2) / 0.55, 0, 1) };
   }
 
-  // Himmelsfarbe oben und am Horizont, je nach Tageszeit und Wetter (auch für die 3D-Ansicht)
-  function himmelFarben(z, wetter) {
+  function himmel(z, wetter) {
     var dammer = Math.max(0, 1 - Math.abs(z.hoehe) / 0.3) * 0.7;
     var oben = mischenHex(mischenHex('#07101f', '#4f9fd6', z.hell), '#3d3f6e', dammer);
     var unten = mischenHex(mischenHex('#1b2a48', '#cfe6f2', z.hell), '#f2a25c', dammer);
@@ -235,14 +234,9 @@
     var duester = wetter.draussen <= 0.5 ? 0.85 : (wetter.draussen < 0.9 ? 0.35 : 0);   // Sturm, Regen, Schnee
     oben = mischenHex(oben, z.hell > 0.5 ? mischenHex('#7d878f', '#3c434b', duester) : '#1f242a', grau + duester * 0.25);
     unten = mischenHex(unten, z.hell > 0.5 ? mischenHex('#a9b1b7', '#5c646b', duester) : '#2c3238', grau + duester * 0.25);
-    return { oben: oben, unten: unten };
-  }
-
-  function himmel(z, wetter) {
-    var f = himmelFarben(z, wetter);
     var g = ctx.createLinearGradient(0, 0, 0, BODEN);
-    g.addColorStop(0, f.oben);
-    g.addColorStop(1, f.unten);
+    g.addColorStop(0, oben);
+    g.addColorStop(1, unten);
     ctx.fillStyle = g;
     ctx.fillRect(LI, 0, W, H);
 
@@ -980,7 +974,7 @@
     ctx.save();
     ctx.beginPath();
     ctx.rect(LI, 0, W, H);
-    if (modus === 'seite') {
+    if (modus !== 'iso') {
       ctx.rect(DOCKHALLE.x0, DOCKHALLE.dach, DOCKHALLE.x1 - DOCKHALLE.x0, BODEN - DOCKHALLE.dach);
       ctx.rect(HALLE.x0, HALLE.oben, HALLE.x1 - HALLE.x0, BODEN - HALLE.oben);
     }
@@ -1315,16 +1309,6 @@
     var wetter = WT.DATA.wetter.arten[s.wetter] || WT.DATA.wetter.arten.sonnig;
     var z = tageszeit();
 
-    // 3D-Ansicht: Three.js zeichnet die Werft darunter, hier bleiben nur Funken, Texte, Licht und Regen
-    if (modus === '3d') {
-      if (wackeln > 0) wackeln -= dt;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, cv.width, cv.height);
-      ctx.setTransform(cv.width / W, 0, 0, cv.height / H, -LI * cv.width / W, 0);
-      if (WT.Render3D.szene(s, dt, tempo, z, wetter)) { ueberlagerung(s, dt, z, false); return; }
-      modus = 'iso';   // WebGL geht nicht: zurück zur Schrägansicht
-      WT.Render3D.zeigen(false);
-    }
     ctx.setTransform(cv.width / W, 0, 0, cv.height / H, -LI * cv.width / W, 0);
     ctx.save();
     if (wackeln > 0) { wackeln -= dt; ctx.translate(zz(-6, 6) * wackeln * 2, zz(-6, 6) * wackeln * 2); }
@@ -1334,23 +1318,20 @@
     moewenZeichnen(dt, z);
     if (modus === 'iso' && WT.RenderIso) WT.RenderIso.szene(s, dt, tempo, z, wetter);
     else seitenSzene(s, dt, tempo, z, wetter);
-    ueberlagerung(s, dt, z, true);
-    ctx.restore();
-  }
-
-  // Was über jeder Ansicht liegt: Teilchen, Nacht, Lichtschein, Regen, Texte, Rand, Banner
-  function ueberlagerung(s, dt, z, nachtDunkeln) {
     partikelBewegen(dt);
     partikelZeichnen(false);
+
+    // Nacht
     var nacht = (1 - z.hell) * 0.62;
-    if (nachtDunkeln && nacht > 0.01) { ctx.fillStyle = 'rgba(6,12,30,' + nacht + ')'; ctx.fillRect(LI - 20, -20, W + 40, H + 40); }
-    if (modus === 'seite') warnlichter(z);
+    if (nacht > 0.01) { ctx.fillStyle = 'rgba(6,12,30,' + nacht + ')'; ctx.fillRect(LI - 20, -20, W + 40, H + 40); }
+    if (modus !== 'iso') warnlichter(z);
     lichterZeichnen();
     partikelZeichnen(true);
     niederschlag(s.wetter, dt);
     schwebetexte(dt);
     vignette();
     bannerZeichnen();
+    ctx.restore();
   }
 
   // Seitenansicht: Fertigungshalle, aufgeschnittene Dockhalle, Pier
@@ -1391,7 +1372,6 @@
   /* ---------- Signale aus der Logik ------------------------------------- */
   // Wo Texte zu einem Signal erscheinen (in der Schrägansicht liegen Pier und Hallen anders)
   function ort(name) {
-    if (modus === '3d') return WT.Render3D.ort(name);
     if (modus === 'iso' && WT.RenderIso) return WT.RenderIso.ort(name);
     return { pier: [1000, 230], fertigung: [130, 230], dock: [400, 230] }[name];
   }
@@ -1400,7 +1380,6 @@
     (liste || []).forEach(function (sig) {
       var p = WT.Logic.projekt(s, sig.projekt);
       if (WT.RenderIso) WT.RenderIso.signal(sig, s);
-      if (WT.Render3D) WT.Render3D.signal(sig, s);
       if (sig.typ === 'stapellauf' && p) stapellaufStarten(p, sig.dock);
       if (sig.typ === 'phaseFertig') {
         var name = (WT.DATA.ablauf.filter(function (a) { return a.id === sig.phase; })[0] || {}).name;
@@ -1434,19 +1413,14 @@
     halleZeigen: halleZeigen, ansicht: function () { return ansicht; },
     // Mausposition in Bild-Koordinaten (wie beim Zeichnen)
     punkt: function (ev) { var r = cv.getBoundingClientRect(); return { x: LI + (ev.clientX - r.left) / r.width * W, y: (ev.clientY - r.top) / r.height * H }; },
-    modus: function (m) {
-      if (m === '3d' && !(WT.Render3D && WT.Render3D.moeglich())) m = 'iso';
-      if (m === '3d' || m === 'iso' || m === 'seite') modus = m;
-      if (WT.Render3D) WT.Render3D.zeigen(modus === '3d');
-      return modus;
-    } };
+    modus: function (m) { if (m === 'iso' || m === 'seite') modus = m; return modus; } };
 
   // Hilfen für die Schrägansicht (render-iso.js): gemeinsamer Himmel, Partikel, Licht, Figuren
   WT.Render.intern = {
     ctx: function () { return ctx; },
     rahmen: function () { return { W: W, H: H, LI: LI, RE: RE }; },
     zeit: function () { return { animT: animT, echtT: echtT, funkenTempo: funkenTempo }; },
-    mischenHex: mischenHex, himmelFarben: himmelFarben, klemm: klemm, weich: weich, zz: zz, klang: klang,
+    mischenHex: mischenHex, klemm: klemm, weich: weich, zz: zz, klang: klang,
     form: form, bloeckeVon: bloeckeVon, platzierteSektionen: platzierteSektionen, zustandFuer: zustandFuer,
     aktiv: aktiv, anteil: anteil, teilchen: teilchen, funken: funken, rauch: rauch, konfetti: konfetti,
     feuerwerk: feuerwerk, schwebeText: schwebeText, schild: schild, figur: figur, figurenZahl: figurenZahl, HELM: HELM,
