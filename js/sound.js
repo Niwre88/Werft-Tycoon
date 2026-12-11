@@ -11,11 +11,58 @@
   var an = true, geraeusche = true, lautstaerke = 0.6;
   var zuletzt = {};   // Name -> Zeit des letzten Abspielens (gegen Dauerfeuer)
 
+  // iPhone/iPad, falls audioSession (siehe iosTonFreigeben) nicht greift, z. B. im eingebetteten Artefakt:
+  // Ein stilles, endlos laufendes <audio>-Element stellt das Gerät auf „Medienwiedergabe“.
+  // Dann ist auch Web Audio trotz Lautlos-Schalter hörbar. Muss im Antippen starten.
+  var IOS = !!(root.navigator && (/iPad|iPhone|iPod/.test(root.navigator.userAgent) ||
+    (root.navigator.platform === 'MacIntel' && root.navigator.maxTouchPoints > 1)));
+  var stille = null;
+
+  function stilleWav() {   // 0,5 s Stille, 8 Bit, 8000 Hz, mono
+    var n = 4000, b = new Uint8Array(44 + n), v = new DataView(b.buffer);
+    function text(o, t) { for (var i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); }
+    text(0, 'RIFF'); v.setUint32(4, 36 + n, true); text(8, 'WAVEfmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+    text(36, 'data'); v.setUint32(40, n, true);
+    for (var i = 44; i < b.length; i++) b[i] = 128;   // 128 = Nulllinie bei 8 Bit
+    return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+  }
+
+  function stilleSpielen() {
+    if (!IOS || !root.document || root.document.hidden) return;
+    try {
+      if (!stille) {
+        stille = root.document.createElement('audio');
+        stille.src = stilleWav(); stille.loop = true;
+        stille.setAttribute('playsinline', ''); stille.setAttribute('x-webkit-airplay', 'deny');
+      }
+      if (stille.paused) { var p = stille.play(); if (p && p.catch) p.catch(function () { /* nächstes Antippen */ }); }
+    } catch (e) { /* Ton ist Beiwerk */ }
+  }
+
+  // iPhone/iPad: Ohne diese Angabe gilt Web Audio als „Umgebungston“ und bleibt stumm,
+  // sobald der Lautlos-Schalter an ist. „playback“ klingt wie ein Video (Safari ab 16.4).
+  function iosTonFreigeben() {
+    try { if (root.navigator && root.navigator.audioSession) root.navigator.audioSession.type = 'playback'; } catch (e) { /* älteres Safari */ }
+    stilleSpielen();
+  }
+
+  // Wieder anwerfen: iOS hält den Ton auch „interrupted“ an (Anruf, App gewechselt), nicht nur „suspended“
+  function aufwecken() {
+    if (ac && ac.state !== 'running' && ac.state !== 'closed') {
+      var p = ac.resume();
+      if (p && p.catch) p.catch(function () { /* klappt beim nächsten Antippen */ });
+    }
+  }
+
   function starten() {
-    if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+    iosTonFreigeben();
+    if (ac) { aufwecken(); return; }
     var Kontext = root.AudioContext || root.webkitAudioContext;
     if (!Kontext) return;
     ac = new Kontext();
+    aufwecken();
     // Kette: alle Töne -> Kompressor (macht es satter und gleichmäßiger) -> Lautsprecher,
     // dazu ein Anteil in den Raumhall (klingt nach großer Halle statt nach Piepser)
     haupt = ac.createGain();
@@ -165,11 +212,17 @@
     if (WT.Musik) WT.Musik.einstellen(e);
   }
 
-  // Erste Berührung schaltet den Ton frei
+  // Erste Berührung schaltet den Ton frei. Safari auf dem iPhone erlaubt das erst beim Loslassen
+  // (touchend/click), nicht schon beim Aufsetzen des Fingers, deshalb alle vier.
   if (root.document) {
-    ['pointerdown', 'keydown'].forEach(function (art) { root.document.addEventListener(art, starten, true); });
+    ['pointerdown', 'touchend', 'click', 'keydown'].forEach(function (art) { root.document.addEventListener(art, starten, true); });
+    root.document.addEventListener('visibilitychange', function () {
+      if (root.document.hidden) { if (stille) stille.pause(); }   // sonst Wiedergabe-Anzeige im Sperrbildschirm
+      else { aufwecken(); stilleSpielen(); }
+    });
   }
 
   function zustand() { return ac ? ac.state : 'noch nicht gestartet'; }
+
   WT.Sound = { spiele: spiele, einstellen: einstellen, zustand: zustand, namen: Object.keys(KLAENGE) };
 })(typeof window !== 'undefined' ? window : globalThis);
